@@ -1,0 +1,113 @@
+# Tetris (pygame)
+
+A single-file Tetris written in Python with pygame. Besides the classic game it has
+local 2-player, a computer opponent, online LAN play, a post-game stats overview with
+charts, a game history, and a boss key that swaps the window for a convincing fake
+VS Code editor.
+
+**Current version: 1.3.0** (also shown in the corner of every screen)
+
+## Run it
+
+```
+pip install pygame
+python tetrisnew.py
+```
+
+Requires Python 3.9+ and pygame 2.x. Nothing else to install; online play uses plain TCP from the standard library.
+
+Everything works with both the mouse and the keyboard.
+
+## Game modes
+
+Play > **1 Player** or **2 Player**:
+
+| Mode | What it is |
+| --- | --- |
+| 1 Player | Classic marathon with hold, a two-piece next preview and a lock delay |
+| 2 Player > PvP > Local | Two people on one keyboard, side-by-side boards, same piece sequence |
+| 2 Player > PvP > Online - LAN | Host or join by IP and port. Each side plays its own board |
+| 2 Player > PvE | Play a computer opponent: Easy, Medium or Hard |
+
+Every 2-player mode opens a **Get ready** screen that shows your keys on a drawn keyboard. Each player presses their hard drop key (or clicks Ready), then a 3 second countdown starts.
+
+### 2-player rules
+
+Clearing 2, 3 or 4 lines sends 1, 2 or 4 garbage rows to the other player. Your own clears cancel incoming garbage first. The last player standing wins.
+
+**Match rules** (Play > 2 Player > PvP / PvE, or the LAN page) lets you change garbage per clear, the per-piece garbage cap, whether clears cancel incoming garbage, and one-hole vs messy garbage. Online, the host's rules apply to both players.
+
+### Online LAN play
+
+- One player hosts, the other joins with the host's IP and port (default 5555). Names and port are saved.
+- Plain TCP, newline-delimited JSON. Both computers get the same pieces from the host's seed.
+- Works on the same network. Over the internet you need a VPN such as Tailscale or ZeroTier, or port forwarding.
+- Live **ping** under the opponent's board, coloured good / ok / bad.
+- **Pausing**: each player holds up to 3 pauses and earns one per minute played. A pause lasts at most 3 minutes and ends with a 3 second countdown. The other player sees who paused, both stat screens, pauses left, and can send a friendly **nudge**.
+- Esc twice (or the Forfeit button) forfeits. A disconnect counts as a win for the other side.
+- Both players need the same version of the game.
+
+### Computer opponent
+
+Easy, Medium and Hard differ in how long the AI thinks, how fast it moves, how often it picks a worse spot, and whether it uses hold and looks ahead.
+
+## Default controls
+
+Everything is rebindable under **Settings** (two slots per action). Two-player keys are under Settings > 2 Player Controls. PvE and online play use your single-player keys; only local PvP uses the P1/P2 keys.
+
+| Action | Default |
+| --- | --- |
+| Move | Left / Right |
+| Soft drop | Down |
+| Hard drop | Enter |
+| Rotate clockwise | Up |
+| Rotate counter-clockwise | Z |
+| Hold | Right Shift |
+| Pause | P |
+| Boss key | Right Ctrl |
+| Hackertype screen | Right Alt |
+| Real typing toggle (in the fake editor) | Backtick (`) |
+
+Local PvP defaults: **Player 1** A / D move, S soft drop, W / Q rotate, Space hard drop, E hold. **Player 2** Left / Right move, Down soft drop, Up and / rotate, Enter hard drop, Right Shift hold.
+
+Fixed keys: Esc goes back or to the menu, R or Enter restarts after game over, Up/Down (or W/S) and Enter navigate menus.
+
+Saved keybinds only change for a fresh install or after **Reset Keybinds** in Settings.
+
+## Stats, history and the high score
+
+Pausing or finishing a game shows an overview: score over time, points and line clears per 15 seconds, tallest block over time, pieces placed as shapes, and pace numbers. 2-player matches compare both players, including pieces/sec, lines/min, singles to Tetrises, level and garbage sent, taken and blocked.
+
+Past games are listed under Menu > History (click one for its full stats). Settings chooses how many to keep (5 by default). Online results say clearly "You won!" or "You lost".
+
+Pieces come straight from the operating system's random source, so there is no 7-bag: droughts and streaks can happen.
+
+## Boss key and the fake editor
+
+- **Boss key** pauses, shows a fake code editor, then minimizes the window.
+- **Hackertype key** shows or hides the editor without minimizing.
+- Clicking another window also shows the editor and pauses a running solo or local game (an online match keeps running).
+- The editor is a VS Code lookalike: menus, Explorer, tabs (Ctrl+N new, Ctrl+W close, Ctrl+Tab next, Ctrl+S save, Ctrl+B sidebar, Ctrl+J terminal), breadcrumbs, minimap and status bar.
+- In **hackertype** mode each key press types one more character of generated Python at the cursor. Click to move the cursor; arrows, Backspace and Delete work; Ctrl+A selects all.
+- In **real typing** mode it is an actual editor: auto-indent, auto-closing brackets, undo and redo, copy and paste, and word completion.
+
+## Window
+
+The window can be resized or maximized. The game scales to fit, and the fake editor uses the whole window, showing more code, a wider Explorer and minimap, and a terminal panel on tall windows.
+
+## Saved files
+
+Created next to the script (leading dot, so hidden on macOS and Linux):
+
+- `.tetris_keybinds.json` for keybinds and settings (including LAN name, port and match rules)
+- `.tetris_history.json` for the high score and past games
+
+Older `tetris_keybinds.json` and `tetris_history.json` files are migrated and merged automatically. These files are in `.gitignore`.
+
+## Hidden test menus
+
+For testing, press Backspace 5 times during any game to swap who plays each board (a person or a CPU level) at any time. On Settings it starts a solo CPU game; on the 2 Player pages it starts a two-CPU match. Test games are never saved.
+
+## Project layout
+
+Everything is in `tetrisnew.py`.
