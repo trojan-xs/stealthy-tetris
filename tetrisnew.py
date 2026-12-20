@@ -70,6 +70,14 @@ The window can be resized or maximized: the game scales to fit, and the fake edi
 uses the whole window (a bigger window shows more code, a wider Explorer and minimap,
 and a terminal panel; Ctrl+J toggles the panel). Arrow keys move the cursor in the
 fake editor instead of typing.
+v1.4.0 makes the editor much more VS Code-like. NOTE: its Ctrl shortcuts need the LEFT
+Ctrl, because Right Ctrl is the boss key. Ctrl+Shift+P command palette, Ctrl+P open
+file, Ctrl+G go to line, Ctrl+F / Ctrl+H find and replace (F3 next), Ctrl+/ comment,
+Alt+Up/Down move line, Shift+Alt+Down duplicate, Ctrl+Shift+K delete line, Ctrl+L select
+line, Ctrl+D next match, Ctrl+Shift+[ / ] fold, Ctrl+= / - / 0 zoom, F5 run, Ctrl+`
+terminal (a working fake shell: ls, cd, git, python, pytest, pip...), Ctrl+Shift+E/F/G/D/X
+switch the sidebar (Explorer, Search, Source Control, Run, Extensions). Right-click
+for context menus, drag tabs to reorder, hover code for tooltips, click status bar items.
 
 Fixed keys:
     Esc                - back to the menu (from the game) / go back (settings)
@@ -91,7 +99,8 @@ Mouse:
     Pause / game over  - click the buttons on the overview (or use
                          Up/Down or W/S and Enter, like the main menu)
     Fake editor        - drag to highlight code, double-click a word,
-                         triple-click a line, wheel to scroll, Ctrl+A for all
+                         triple-click a line, wheel to scroll, Ctrl+A for all,
+                         right-click for menus, Ctrl+wheel to zoom
 
 Run:
     pip install pygame
@@ -286,7 +295,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.3.0"        # shown in the corner of every screen
+VERSION = "1.4.0"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -3166,7 +3175,8 @@ class CodeGenerator:
     """Generates an endless stream of plausible-looking Python.
     Each line is (indent_level, [(text, colour), ...])."""
 
-    def __init__(self):
+    def __init__(self, profile="main"):
+        self.profile = profile       # main / utils / config / models / tests
         self.rng = random.Random()
         self.scope = []
         self.funcs = []              # functions "defined so far", called again later
@@ -3369,19 +3379,66 @@ class CodeGenerator:
 
     def header(self):
         lines = []
+        if self.profile == "tests":
+            lines += [(0, [_kw("import "), _cls("pytest")])]
+            lines += [(0, [_kw("from "), _cls("src.main"), _kw(" import "), _v(self.noun())])]
+            return lines + [(0, []), (0, [])]
+        if self.profile == "config":
+            lines += [(0, [_kw("import "), _cls("os")]), (0, [_kw("from "), _cls("pathlib"),
+                                                               _kw(" import "), _v("Path")])]
+            return lines + [(0, []), (0, [])]
         for m in self.rng.sample(MODULES, self.rng.randint(3, 5)):
             if self.rng.random() < 0.6:
                 lines.append((0, [_kw("import "), _cls(m)]))
             else:
                 lines.append((0, [_kw("from "), _cls(m), _kw(" import "), _v(self.noun())]))
-        if self.rng.random() < 0.4:
+        if self.rng.random() < 0.4 or self.profile == "models":
             lines.append((0, [_kw("from "), _cls("dataclasses"), _kw(" import "), _v("dataclass")]))
         lines += [(0, []), (0, [])]
         return lines
 
+    def constant(self):
+        name = self.noun().upper() + "_" + self.rng.choice(["MAX", "MIN", "DEFAULT", "LIMIT", "PATH", "URL"])
+        r = self.rng.random()
+        if r < 0.4:
+            return [(0, [_v(name), _p(" = "), _n(str(self.rng.choice([5, 10, 30, 60, 100, 250, 1024])))])]
+        if r < 0.7:
+            return [(0, [_v(name), _p(" = "), _st('"' + self.noun() + '"')])]
+        if r < 0.85:
+            return [(0, [_v(name), _p(" = "), _fn("os"), _p(".environ.get("), _st('"' + name + '"'), _p(", "),
+                          _n("30"), _p(")")])]
+        lines = [(0, [_v(name), _p(" = {")])]
+        for _ in range(self.rng.randint(2, 4)):
+            lines.append((1, [_st('"' + self.noun() + '"'), _p(": "), _n(str(self.rng.randint(1, 99))), _p(",")]))
+        return lines + [(0, [_p("}")])]
+
+    def test_func(self):
+        name = "test_" + self.func_name()
+        lines = [(0, [_kw("def "), _fn(name), _p("():")])]
+        v = self.noun()
+        lines.append((1, [_v(v), _p(" = "), _fn(self.func_name()), _p("("), _n(str(self.rng.randint(1, 20))), _p(")")]))
+        if self.rng.random() < 0.3:
+            lines.append((1, [_kw("with "), _cls("pytest"), _p(".raises("), _cls(self.rng.choice(EXCEPTIONS)),
+                              _p("):")]))
+            lines.append((2, [_fn(self.func_name()), _p("("), _kw("None"), _p(")")]))
+        else:
+            lines.append((1, [_kw("assert "), _v(v), self.rng.choice([_p(" == "), _p(" != "), _p(" >= ")]),
+                              _n(str(self.rng.randint(0, 50)))]))
+        return lines + [(0, [])]
+
     def chunk(self):
-        body = self.klass() if self.rng.random() < 0.3 else self.function(0)
-        return body + [(0, [])]
+        if self.profile == "config":
+            lines = []
+            for _ in range(self.rng.randint(2, 4)):
+                lines += self.constant()
+            return lines + [(0, [])]
+        if self.profile == "tests":
+            return self.test_func() + [(0, [])]
+        if self.profile == "models" and self.rng.random() < 0.7:
+            return self.klass() + [(0, [])]
+        if self.profile == "utils" or self.rng.random() >= 0.3:
+            return self.function(0) + [(0, [])]
+        return self.klass() + [(0, [])]
 
 
 PY_KEYWORDS = frozenset((
@@ -3390,7 +3447,18 @@ PY_KEYWORDS = frozenset((
     "and", "or", "lambda", "pass", "break", "continue", "yield", "assert", "del", "global",
     "async", "await"))
 PY_BUILTINS = ("print", "len", "range", "open", "str", "int", "float", "list", "dict", "set",
-               "tuple", "enumerate", "zip", "sorted", "isinstance", "super", "self")
+               "tuple", "enumerate", "zip", "sorted", "isinstance", "super", "self", "min",
+               "max", "sum", "any", "all", "map", "filter", "reversed", "abs", "round")
+BUILTIN_DOCS = {
+    "print": "print(*values, sep=' ', end='\\n', file=None, flush=False) -> None",
+    "len": "len(obj, /) -> int",
+    "range": "range(start, stop, step=1) -> range",
+    "open": "open(file, mode='r', encoding=None) -> TextIOWrapper",
+    "enumerate": "enumerate(iterable, start=0) -> enumerate",
+    "sorted": "sorted(iterable, /, *, key=None, reverse=False) -> list",
+    "isinstance": "isinstance(obj, class_or_tuple, /) -> bool",
+    "zip": "zip(*iterables, strict=False) -> zip",
+}
 _TOKEN_RE = re.compile(r"(#.*)|(f?\"[^\"]*\"?|f?'[^']*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|(\s+)|(.)")
 
 # VS Code "Dark+" colours
@@ -3398,8 +3466,13 @@ VS_TITLE, VS_ACTIVITY, VS_SIDE = (60, 60, 60), (51, 51, 51), (37, 37, 38)
 VS_EDITOR, VS_TAB_IDLE, VS_STATUS = (30, 30, 30), (45, 45, 45), (0, 122, 204)
 VS_TEXT, VS_DIM, VS_LINE_HL, VS_LIST_SEL = (204, 204, 204), (133, 133, 133), (40, 40, 40), (55, 55, 61)
 VS_BORDER = (24, 24, 24)
+VS_STATUS_DEBUG = (204, 102, 0)
+VS_WIDGET, VS_WIDGET_BORDER, VS_ACCENT = (37, 37, 38), (69, 69, 69), (4, 57, 94)
+VS_ERROR, VS_WARN, VS_INFO = (244, 71, 71), (205, 151, 49), (55, 148, 255)
+BRACKET_COLORS = ((255, 215, 0), (218, 112, 214), (23, 159, 255))
 C_TYPE = C_CLS
 C_DECO = (220, 220, 170)
+GIT_COLORS = {"M": (226, 192, 141), "U": (115, 201, 145), "A": (129, 184, 139), "D": (199, 78, 57)}
 
 
 def colorize(text, kind="py"):
@@ -3411,7 +3484,11 @@ def colorize(text, kind="py"):
         if stripped.startswith(("- ", "* ")):
             return [(text[:len(text) - len(stripped) + 2], (86, 156, 214)),
                     (text[len(text) - len(stripped) + 2:], C_PLAIN)]
+        if "`" in text:
+            return [(p, C_STR if i % 2 else C_PLAIN) for i, p in enumerate(re.split(r"(`[^`]*`)", text)) if p] or [(text, C_PLAIN)]
         return [(text, C_PLAIN)]
+    if kind == "cfg":
+        return [(text, C_CMT if text.startswith("#") else C_VAR)]
     if kind == "txt":
         m_ = re.match(r"^([\w.\-]+)(==|>=|<=|~=)?([\w.\-]*)(.*)$", text)
         if m_ and m_.group(2):
@@ -3420,6 +3497,7 @@ def colorize(text, kind="py"):
         return [(text, C_PLAIN)]
     out = []
     prev_word = ""
+    depth = 0
     stripped = text.lstrip()
     for m_ in _TOKEN_RE.finditer(text):
         comment, string, number, word, space, other = m_.groups()
@@ -3447,6 +3525,12 @@ def colorize(text, kind="py"):
                 color = C_KW
             else:
                 color = C_VAR
+        elif other and other in "([{":
+            color = BRACKET_COLORS[depth % 3]
+            depth += 1
+        elif other and other in ")]}":
+            depth -= 1
+            color = BRACKET_COLORS[depth % 3] if depth >= 0 else (255, 18, 18)
         else:
             color = C_PLAIN
         if word:
@@ -3459,14 +3543,61 @@ def colorize(text, kind="py"):
     return out
 
 
+def fuzzy(query, text):
+    """(score, matched positions) when every letter of query appears in order, else None."""
+    q, t = query.lower(), text.lower()
+    pos, i = [], 0
+    for ch in q:
+        j = t.find(ch, i)
+        if j < 0:
+            return None
+        pos.append(j)
+        i = j + 1
+    score = 0
+    for k, p in enumerate(pos):
+        score += p
+        if k and p == pos[k - 1] + 1:
+            score -= 3
+    return score, pos
+
+
+_STR_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
+
+
+def line_problem(text):
+    """(severity, message, column) for one line of Python, or None."""
+    s = _STR_RE.sub(lambda m_: '"' * len(m_.group(0)), text.split("#")[0] if '"' not in text and "'" not in text else text)
+    if s.count('"') % 2 and '"""' not in text:
+        return ("error", "String literal is unterminated", text.find('"'))
+    opens = sum(s.count(c) for c in "([{")
+    closes = sum(s.count(c) for c in ")]}")
+    if opens > closes:
+        i = max(s.rfind(c) for c in "([{")
+        return ("error", f'"{s[i]}" was not closed', i)
+    if closes > opens:
+        i = min(j for j in (s.find(c) for c in ")]}") if j >= 0)
+        return ("error", "Expected expression", i)
+    if len(text) > 79:
+        return ("warning", f"Line too long ({len(text)} > 79 characters)  flake8(E501)", 79)
+    if text != text.rstrip() and text.strip():
+        return ("warning", "Trailing whitespace  flake8(W291)", len(text.rstrip()))
+    return None
+
+
 def plain_lines(kind, rng, count):
-    """Generated non-code files: a requirements list or a README."""
+    """Generated non-code files: a requirements list, a README or an ignore file."""
     if kind == "txt":
         pkgs = ["requests", "numpy", "pygame", "pytest", "flask", "pandas", "click", "rich",
                 "pydantic", "httpx", "black", "mypy"]
         rng.shuffle(pkgs)
         return [f"{p}=={rng.randint(1, 3)}.{rng.randint(0, 20)}.{rng.randint(0, 9)}"
                 for p in pkgs[:max(4, count // 4)]]
+    if kind == "cfg":
+        pool = ["__pycache__/", "*.pyc", ".venv/", ".env", ".vscode/", "dist/", "build/",
+                "*.egg-info/", ".pytest_cache/", ".mypy_cache/", "node_modules/", "*.log",
+                ".DS_Store", "coverage.xml", "htmlcov/"]
+        rng.shuffle(pool)
+        return ["# Byte-compiled / cache"] + pool[:max(5, count // 3)]
     words = ("service", "config", "pipeline", "worker", "cache", "queue", "parser", "report",
              "module", "handler", "install", "usage", "testing", "options")
     out = ["# " + rng.choice(words).title() + " " + rng.choice(words).title(), ""]
@@ -3480,16 +3611,58 @@ def plain_lines(kind, rng, count):
     return out
 
 
+def make_diff(lines, rng):
+    """Side-by-side rows for a fake working-tree diff:
+    (kind, left_no, left_text, right_no, right_text); kind = same / chg / add / del."""
+    ops = {}
+    if len(lines) > 8:
+        for i in rng.sample(range(4, len(lines) - 2), min(5, len(lines) - 6)):
+            ops[i] = rng.choice(("chg", "chg", "add", "del"))
+    rows, ln, rn = [], 1, 1
+    for i, text in enumerate(lines):
+        op = ops.get(i)
+        if op == "del" and text.strip():
+            rows.append(("del", ln, text, None, ""))
+            ln += 1
+        elif op == "chg" and text.strip():
+            new = re.sub(r"\d+", lambda m_: str(int(m_.group(0)) + rng.randint(1, 9)), text, count=1)
+            if new == text:
+                new = text + "  # updated"
+            rows.append(("chg", ln, text, rn, new))
+            ln += 1
+            rn += 1
+        else:
+            rows.append(("same", ln, text, rn, text))
+            ln += 1
+            rn += 1
+            if op == "add":
+                for extra in ("    # TODO: handle edge cases", "    log.debug(\"done\")"):
+                    rows.append(("add", None, "", rn, extra))
+                    rn += 1
+    return rows
+
+
 class EditorTab:
     """One open file: its text, cursor, highlight, undo history and the stream of
     generated code that hackertyping types out of."""
 
-    def __init__(self, name, folder="src", kind="py", prefill=True):
+    FILE_KIND = {".py": "py", ".md": "md", ".txt": "txt", ".gitignore": "cfg"}
+
+    def __init__(self, name, folder="src", kind="py", prefill=True, diff_of=None):
         self.name, self.folder, self.kind = name, folder, kind
         self.dirty = False
-        self.gen = CodeGenerator()
+        self.ver = 0
+        self.folds = set()
+        self.diff = None
+        self.dtop = 0
+        profile = {"utils.py": "utils", "config.py": "config", "models.py": "models",
+                   "test_main.py": "tests"}.get(name, "main")
+        self.gen = CodeGenerator(profile)
         rng = self.gen.rng
-        if kind == "py":
+        if kind == "diff":
+            self.diff = make_diff(diff_of or [], rng)
+            texts, prefill = [], False
+        elif kind == "py":
             lines = self.gen.header() if prefill else []
             while len(lines) < (random.randint(36, 40) if prefill else 0) + 80:
                 lines += self.gen.chunk()
@@ -3500,17 +3673,23 @@ class EditorTab:
         written = min(written, len(texts))
         self.buf = [[t, None] for t in texts[:written]] if prefill else []
         self.buf.append(["", None])
-        rest = texts[written:]
-        self.pending = "".join(t + "\n" for t in rest)
+        self.pending = "".join(t + "\n" for t in texts[written:])
         self.caret = (len(self.buf) - 1, 0)
         self.top = None                    # first visible line (set on the first draw)
         self.sel = None                    # (anchor, head), each (line, col)
         self.dragging = False
         self.undo, self.redo = [], []
         self.last_kind, self.run = None, 0
-        self.popup = None                  # IntelliSense list (real typing mode)
-        self.layout = {"top": 0, "lh": 18, "rows": 20, "x0": 64, "y0": 70, "y1": 580}
+        self.popup = None                  # IntelliSense list
+        self.layout = {"top": 0, "lh": 18, "rows": 20, "x0": 64, "y0": 70, "y1": 580, "rows_map": []}
         self.cache = {}
+        self._prob = (None, [])
+        self._unused = (None, set())
+
+    @property
+    def lang(self):
+        return {"py": "Python", "md": "Markdown", "txt": "Plain Text", "cfg": "Ignore",
+                "diff": "Diff"}[self.kind]
 
     # -- the text ---------------------------------------------------------------
     def text(self, i):
@@ -3553,10 +3732,115 @@ class EditorTab:
         elif line >= self.top + rows - 2:
             self.top = max(0, line - rows + 3)
 
+    def center_on(self, line):
+        rows = self.layout["rows"]
+        self.top = max(0, line - rows // 2)
+
+    # -- folding -----------------------------------------------------------------
+    def indent_of(self, i):
+        t = self.text(i)
+        return len(t) - len(t.lstrip(" "))
+
+    def fold_end(self, i):
+        """Last line of the indented block that starts at line i, or None."""
+        n = len(self.buf)
+        if i >= n - 1 or not self.text(i).strip() or self.kind not in ("py", "md", "cfg"):
+            return None
+        base, last, j = self.indent_of(i), None, i + 1
+        while j < n - 1:
+            if self.text(j).strip():
+                if self.indent_of(j) > base:
+                    last = j
+                else:
+                    break
+            j += 1
+        return last
+
+    def visible_from(self, top, count):
+        out, i, n = [], top, len(self.buf)
+        while i < n and len(out) < count:
+            out.append(i)
+            if i in self.folds:
+                e = self.fold_end(i)
+                i = (e + 1) if e else i + 1
+            else:
+                i += 1
+        return out
+
+    def toggle_fold(self, i):
+        if i in self.folds:
+            self.folds.discard(i)
+        elif self.fold_end(i):
+            self.folds.add(i)
+
+    def fold_at_caret(self, fold=True):
+        line = self.caret[0]
+        if fold:
+            for j in range(line, -1, -1):          # nearest block that contains the cursor
+                e = self.fold_end(j)
+                if e and e >= line:
+                    self.folds.add(j)
+                    self.caret = (j, min(self.caret[1], len(self.text(j))))
+                    return
+        else:
+            for f in list(self.folds):
+                e = self.fold_end(f)
+                if f <= line <= (e or f):
+                    self.folds.discard(f)
+
+    def unfold_caret(self):
+        for f in list(self.folds):
+            e = self.fold_end(f)
+            if e and f < self.caret[0] <= e:
+                self.folds.discard(f)
+
+    # -- problems ------------------------------------------------------------------
+    def problems(self):
+        """[(line, severity, message, col)] for every line except the one being typed."""
+        key = (self.ver, self.caret[0], len(self.buf))
+        if self._prob[0] == key:
+            return self._prob[1]
+        out = []
+        if self.kind == "py":
+            for i in range(min(len(self.buf) - 1, 3000)):
+                if i == self.caret[0]:
+                    continue
+                p = line_problem(self.text(i))
+                if p:
+                    out.append((i, p[0], p[1], p[2]))
+        self._prob = (key, out)
+        return out
+
+    def unused_imports(self):
+        if self.kind != "py":
+            return set()
+        if self._unused[0] == self.ver:
+            return self._unused[1]
+        blob = "\n".join(self.text(i) for i in range(len(self.buf)))
+        unused = set()
+        for i in range(min(len(self.buf), 60)):
+            m_ = re.match(r"^(?:import (\w+)|from \w+ import (\w+))\s*$", self.text(i))
+            if m_:
+                name = m_.group(1) or m_.group(2)
+                if len(re.findall(r"\b%s\b" % re.escape(name), blob)) < 2:
+                    unused.add(i)
+        self._unused = (self.ver, unused)
+        return unused
+
+    def symbol_at(self, line):
+        """Name of the function / class around a line, for the breadcrumbs."""
+        for i in range(min(line, len(self.buf) - 1), -1, -1):
+            m_ = re.match(r"^\s*(?:def|class)\s+(\w+)", self.text(i))
+            if m_ and (self.indent_of(i) == 0 or i <= line):
+                return m_.group(1)
+        return ""
+
     # -- undo -------------------------------------------------------------------
     def begin_edit(self, kind):
         """Remember the state before a change (runs of typing share one undo step)."""
         self.dirty = True
+        self.ver += 1
+        self.folds.clear()
         self.redo = []
         if kind == "type" and self.last_kind == "type" and self.run < 25:
             self.run += 1
@@ -3570,6 +3854,7 @@ class EditorTab:
             self.redo.append((list(self.buf), self.caret, self.pending))
             self.buf, self.caret, self.pending = self.undo.pop()
             self.sel, self.last_kind, self.popup = None, None, None
+            self.ver += 1
             self.ensure_visible()
 
     def do_redo(self):
@@ -3577,11 +3862,14 @@ class EditorTab:
             self.undo.append((list(self.buf), self.caret, self.pending))
             self.buf, self.caret, self.pending = self.redo.pop()
             self.sel, self.last_kind, self.popup = None, None, None
+            self.ver += 1
             self.ensure_visible()
 
     # -- typing and deleting ----------------------------------------------------
     def type_keys(self):
         """Hackertype: replace any highlight, then type one more generated character."""
+        if self.kind == "diff":
+            return
         self.begin_edit("type")
         self.delete_selection(record=False)
         self.refill()
@@ -3602,6 +3890,8 @@ class EditorTab:
 
     def insert_text(self, s, kind="type"):
         """Real typing / paste: put text at the cursor (replacing a highlight)."""
+        if self.kind == "diff":
+            return
         self.begin_edit(kind)
         self.delete_selection(record=False)
         line, col = self.caret
@@ -3676,6 +3966,8 @@ class EditorTab:
         return 0 if (ch.isalnum() or ch == "_") else 1 if ch.isspace() else 2
 
     def backspace(self, word=False):
+        if self.kind == "diff":
+            return
         self.dragging = False
         if self.delete_selection():
             self.ensure_visible()
@@ -3694,6 +3986,8 @@ class EditorTab:
                         start -= 1
             elif text[col - 1] in self.PAIRS and text[col:col + 1] == self.PAIRS[text[col - 1]]:
                 col += 1                                   # delete an empty pair together
+            elif not text[:col].strip() and col >= 4 and col % 4 == 0 and False:
+                start = col - 4
             self.set_text(line, text[:start] + text[col:])
             self.caret = (line, start)
         elif line > 0:                                     # join with the line above
@@ -3705,6 +3999,8 @@ class EditorTab:
         self.ensure_visible()
 
     def delete(self, word=False):
+        if self.kind == "diff":
+            return
         self.dragging = False
         if self.delete_selection():
             self.ensure_visible()
@@ -3729,7 +4025,145 @@ class EditorTab:
             del self.buf[line + 1]
         self.ensure_visible()
 
-    # -- cursor movement (real typing mode) ----------------------------------
+    # -- line operations (VS Code shortcuts) -------------------------------------
+    def line_span(self):
+        """First and last line touched by the highlight (or just the caret line)."""
+        rng = self.sel_range()
+        if rng:
+            l1, l2 = rng[0][0], rng[1][0]
+            if rng[1][1] == 0 and l2 > l1:
+                l2 -= 1
+            return l1, l2
+        return self.caret[0], self.caret[0]
+
+    def toggle_comment(self):
+        if self.kind not in ("py", "cfg"):
+            return
+        l1, l2 = self.line_span()
+        rows = [i for i in range(l1, l2 + 1) if self.text(i).strip()]
+        if not rows:
+            return
+        self.begin_edit("edit")
+        if all(self.text(i).lstrip().startswith("#") for i in rows):
+            for i in rows:
+                t = self.text(i)
+                ind = self.indent_of(i)
+                body = t[ind:]
+                body = body[2:] if body.startswith("# ") else body[1:]
+                self.set_text(i, t[:ind] + body)
+        else:
+            ind = min(self.indent_of(i) for i in rows)
+            for i in rows:
+                t = self.text(i)
+                self.set_text(i, t[:ind] + "# " + t[ind:])
+        c = self.caret
+        self.caret = (c[0], min(c[1], len(self.text(c[0]))))
+        self.sel = None
+
+    def move_lines(self, delta):
+        l1, l2 = self.line_span()
+        if self.kind == "diff" or l1 + delta < 0 or l2 + delta >= len(self.buf):
+            return
+        self.begin_edit("edit")
+        block = self.buf[l1:l2 + 1]
+        del self.buf[l1:l2 + 1]
+        self.buf[l1 + delta:l1 + delta] = block
+        self.caret = (self.caret[0] + delta, self.caret[1])
+        if self.sel:
+            (a, b) = self.sel
+            self.sel = ((a[0] + delta, a[1]), (b[0] + delta, b[1]))
+        self.ensure_visible()
+
+    def duplicate_lines(self):
+        l1, l2 = self.line_span()
+        if self.kind == "diff":
+            return
+        self.begin_edit("edit")
+        block = [[self.text(i), None] for i in range(l1, l2 + 1)]
+        self.buf[l2 + 1:l2 + 1] = block
+        self.caret = (self.caret[0] + (l2 - l1 + 1), self.caret[1])
+        self.sel = None
+        self.ensure_visible()
+
+    def delete_lines(self):
+        l1, l2 = self.line_span()
+        if self.kind == "diff":
+            return
+        self.begin_edit("edit")
+        del self.buf[l1:l2 + 1]
+        if not self.buf:
+            self.buf = [["", None]]
+        line = min(l1, len(self.buf) - 1)
+        self.caret = (line, min(self.caret[1], len(self.text(line))))
+        self.sel = None
+        self.ensure_visible()
+
+    def select_line(self):
+        l1, l2 = self.line_span()
+        if l2 + 1 < len(self.buf):
+            self.sel = ((l1, 0), (l2 + 1, 0))
+            self.caret = (l2 + 1, 0)
+        else:
+            self.sel = ((l1, 0), (l2, len(self.text(l2))))
+            self.caret = self.sel[1]
+
+    def insert_line(self, above=False):
+        if self.kind == "diff":
+            return
+        line = self.caret[0]
+        self.begin_edit("edit")
+        ind = " " * self.indent_of(line)
+        at = line if above else line + 1
+        self.buf.insert(at, [ind, None])
+        self.caret = (at, len(ind))
+        self.sel = None
+        self.ensure_visible()
+
+    def indent_lines(self, outdent=False):
+        if self.kind == "diff":
+            return
+        l1, l2 = self.line_span()
+        self.begin_edit("edit")
+        for i in range(l1, l2 + 1):
+            t = self.text(i)
+            if outdent:
+                cut = min(4, len(t) - len(t.lstrip(" ")))
+                self.set_text(i, t[cut:])
+                if i == self.caret[0]:
+                    self.caret = (i, max(0, self.caret[1] - cut))
+            elif t.strip():
+                self.set_text(i, "    " + t)
+                if i == self.caret[0]:
+                    self.caret = (i, self.caret[1] + 4)
+        if self.sel:
+            a, b = self.sel
+            d = -4 if outdent else 4
+            self.sel = ((a[0], max(0, a[1] + d)), (b[0], max(0, b[1] + d)))
+
+    def select_next_occurrence(self):
+        """Ctrl+D: select the word under the cursor, then jump to its next occurrence."""
+        if not self.sel_range():
+            line, col = self.caret
+            a, b = self.word_bounds(self.text(line), min(col, max(0, len(self.text(line)) - 1)))
+            if b > a:
+                self.sel, self.caret = ((line, a), (line, b)), (line, b)
+            return
+        word = self.selected_text()
+        if "\n" in word or not word:
+            return
+        (l1, c1), (l2, c2) = self.sel_range()
+        n = len(self.buf)
+        for k in range(n):
+            i = (l2 + k) % n
+            start = c2 if k == 0 else 0
+            j = self.text(i).find(word, start)
+            if j >= 0:
+                self.sel, self.caret = ((i, j), (i, j + len(word))), (i, j + len(word))
+                if not (self.top is None) and not (self.top <= i < self.top + self.layout["rows"]):
+                    self.center_on(i)
+                return
+
+    # -- cursor movement ----------------------------------------------------------
     def move(self, key, shift=False, ctrl=False):
         line, col = self.caret
         n = len(self.buf)
@@ -3745,7 +4179,7 @@ class EditorTab:
                     i -= 1
                 if col == 0 and line > 0:
                     line, i = line - 1, len(self.text(line - 1))
-                line, col = line, i
+                col = i
             elif col > 0:
                 col -= 1
             elif line > 0:
@@ -3768,10 +4202,14 @@ class EditorTab:
         elif key == pygame.K_UP:
             if line > 0:
                 line -= 1
+                while line > 0 and any(f < line <= (self.fold_end(f) or f) for f in self.folds):
+                    line -= 1
                 col = min(col, len(self.text(line)))
         elif key == pygame.K_DOWN:
-            if line + 1 < n:
-                line += 1
+            e = self.fold_end(line) if line in self.folds else None
+            nxt = (e or line) + 1
+            if nxt < n:
+                line = nxt
                 col = min(col, len(self.text(line)))
         elif key == pygame.K_HOME:
             if ctrl:
@@ -3796,10 +4234,20 @@ class EditorTab:
             self.sel = (anchor, self.caret)
         else:
             self.sel = None
+        self.unfold_caret()
         self.ensure_visible()
 
     # -- IntelliSense ----------------------------------------------------------
-    def update_popup(self):
+    def word_kinds(self):
+        """{word: kind} for names defined in this file."""
+        kinds = {}
+        for entry in self.buf[:1500]:
+            m_ = re.match(r"\s*(def|class)\s+(\w+)", entry[0])
+            if m_:
+                kinds[m_.group(2)] = "function" if m_.group(1) == "def" else "class"
+        return kinds
+
+    def update_popup(self, force=False):
         """Suggest words from this file (and Python) that continue what you typed."""
         line, col = self.caret
         text = self.text(line)
@@ -3807,19 +4255,36 @@ class EditorTab:
         while i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_"):
             i -= 1
         prefix = text[i:col]
-        if len(prefix) < 2 or self.sel_range():
+        member = i >= 5 and text[i - 5:i] == "self."
+        if (len(prefix) < 2 and not force and not (member and prefix == "")) or self.sel_range():
             self.popup = None
             return
-        counts = {}
-        for entry in self.buf:
-            for w in re.findall(r"[A-Za-z_]\w*", entry[0]):
+        counts, kinds = {}, self.word_kinds()
+        if member:
+            for entry in self.buf[:1500]:
+                for w in re.findall(r"self\.(\w+)", entry[0]):
+                    if w.startswith(prefix) and w != prefix:
+                        counts[w] = counts.get(w, 0) + 1
+            for w, k in kinds.items():
+                if k == "function" and w.startswith(prefix) and w != prefix:
+                    counts.setdefault(w, 0)
+        else:
+            for entry in self.buf[:1500]:
+                for w in re.findall(r"[A-Za-z_]\w*", entry[0]):
+                    if w.startswith(prefix) and w != prefix:
+                        counts[w] = counts.get(w, 0) + 1
+            for w in tuple(PY_KEYWORDS) + PY_BUILTINS:
                 if w.startswith(prefix) and w != prefix:
-                    counts[w] = counts.get(w, 0) + 1
-        for w in tuple(PY_KEYWORDS) + PY_BUILTINS:
-            if w.startswith(prefix) and w != prefix:
-                counts.setdefault(w, 0)
-        items = sorted(counts, key=lambda w: (-counts[w], len(w), w))[:8]
-        self.popup = {"items": items, "idx": 0, "prefix": prefix} if items else None
+                    counts.setdefault(w, 0)
+        order = sorted(counts, key=lambda w: (-counts[w], len(w), w))[:9]
+        items = []
+        for w in order:
+            kind = kinds.get(w) or ("keyword" if w in PY_KEYWORDS else
+                                    "function" if w in PY_BUILTINS else
+                                    "field" if member else "variable")
+            items.append((w, kind))
+        self.popup = {"items": [w for w, _ in items], "kinds": [k for _, k in items],
+                      "idx": 0, "prefix": prefix} if items else None
 
     def accept_popup(self):
         pop = self.popup
@@ -3851,7 +4316,11 @@ class EditorTab:
         lay = self.layout
         if y < lay["y0"] or y >= lay["y1"]:
             return None
-        i = lay["top"] + (y - lay["y0"]) // lay["lh"]
+        row = (y - lay["y0"]) // lay["lh"]
+        rows_map = lay.get("rows_map") or []
+        if rows_map:
+            return rows_map[row] if 0 <= row < len(rows_map) else None
+        i = lay["top"] + row
         return i if lay["top"] <= i < len(self.buf) else None
 
     @staticmethod
@@ -3897,7 +4366,9 @@ class EditorTab:
         self.caret = self.sel[1]
         self.dragging = False
 
-    def mouse_down(self, pos, font):
+    last_click = (-10000, (0, 0), 0)
+
+    def mouse_down(self, pos, font, shift=False):
         x, y = pos
         i = self.line_at(y)
         self.popup = None
@@ -3914,7 +4385,11 @@ class EditorTab:
             count = 1
         self.last_click = (now, pos, count)
         if count == 1:
-            self.sel, self.dragging = ((i, col), (i, col)), True
+            if shift and self.caret:
+                anchor = self.sel[0] if self.sel else self.caret
+                self.sel, self.dragging = (anchor, (i, col)), True
+            else:
+                self.sel, self.dragging = ((i, col), (i, col)), True
             self.caret = (i, col)
         elif count == 2:
             a, b = self.word_bounds(text, col)
@@ -3924,15 +4399,17 @@ class EditorTab:
             self.sel, self.dragging = ((i, 0), (i, len(text))), False
             self.caret = (i, len(text))
 
-    last_click = (-10000, (0, 0), 0)
-
     def mouse_move(self, pos, font):
         if not (self.dragging and self.sel):
             return
         lay = self.layout
         x, y = pos
-        i = lay["top"] + (y - lay["y0"]) // lay["lh"]
-        i = max(lay["top"], min(i, len(self.buf) - 1, lay["top"] + lay["rows"]))
+        rows_map = lay.get("rows_map") or []
+        row = (y - lay["y0"]) // lay["lh"]
+        if rows_map:
+            i = rows_map[max(0, min(row, len(rows_map) - 1))]
+        else:
+            i = max(lay["top"], min(lay["top"] + row, len(self.buf) - 1))
         head = (i, self.col_at(self.text(i), x, font))
         self.sel = (self.sel[0], head)
         self.caret = head
@@ -3943,55 +4420,124 @@ class EditorTab:
             self.sel = None  # a plain click leaves nothing highlighted
 
     def scroll_by(self, lines):
+        if self.kind == "diff":
+            self.dtop = max(0, min(max(0, len(self.diff) - 5), self.dtop + lines))
+            return
         rows = self.layout["rows"]
         base = 0 if self.top is None else self.top
         self.top = max(0, min(max(0, len(self.buf) - rows + 3), base + lines))
 
 
 class FakeEditor:
-    """A VS Code lookalike: title bar with menus, activity bar, Explorer, tabs
-    (Ctrl+N new file, Ctrl+W close, Ctrl+Tab next), breadcrumbs, minimap, status bar.
+    """A VS Code lookalike that "types" freshly generated code.
 
-    Nothing moves on its own. In hackertype mode every key press types one more
-    character of generated code at the cursor; in real-typing mode (the "Typing
-    mode" key) it is an actual editor with auto-indent, auto-closing brackets,
-    arrow keys, undo/redo, copy/paste and a word-completion popup.
+    Chrome: title bar with working menus (and submenus), activity bar with Explorer /
+    Search / Source Control / Run / Extensions views, tabs (new, close, drag to
+    reorder, right-click), breadcrumbs, minimap, status bar, notifications and a
+    bottom panel with Problems / Output / a working fake Terminal.
+
+    Editing: in hackertype mode every key press types one more character of
+    generated code at the cursor; in real-typing mode it is an actual editor.
+    Shared by both: undo/redo, find and replace (Ctrl+F / Ctrl+H), the command
+    palette (Ctrl+Shift+P, Ctrl+P, Ctrl+G), folding, comment toggling, moving and
+    duplicating lines, Ctrl+D, bracket matching, hover tooltips, zoom.
     """
 
     TITLE_H, ACTIVITY_W, TAB_H, CRUMB_H, STATUS_H = 30, 44, 34, 22, 22
     SIDE_W, GUTTER, MINIMAP_W, SCROLL_W = 160, 54, 64, 10
     REPEAT_DELAY, REPEAT_EVERY = 0.4, 0.04     # held Backspace / Delete
+    FONT_NAMES = "consolas,menlo,dejavusansmono,couriernew,monospace"
+    VIEWS = ("explorer", "search", "git", "run", "ext")
+    _rec_shown = False
 
     FILES = (("src", "dir", None),
              ("main.py", "file", "src"), ("utils.py", "file", "src"), ("config.py", "file", "src"),
              ("models.py", "file", "src"),
              ("tests", "dir", None), ("test_main.py", "file", "tests"),
-             ("README.md", "file", ""), ("requirements.txt", "file", ""))
-    MENUS = (("File", (("New File", "Ctrl+N", "new"), ("Open File...", "Ctrl+O", None),
-                       ("Save", "Ctrl+S", "save"), ("Close Editor", "Ctrl+W", "close"),
-                       ("Exit", "", None))),
+             ("README.md", "file", ""), ("requirements.txt", "file", ""), (".gitignore", "file", ""))
+    GIT_START = {"main.py": "M", "utils.py": "M", "config.py": "U", "test_main.py": "U"}
+    MENUS = (("File", (("New File", "Ctrl+N", "new"), ("New Window", "Ctrl+Shift+N", "note:New window"),
+                       ("Open File...", "Ctrl+O", "gotofile"),
+                       ("Open Recent", "", None, (("main.py", "", "open:main.py"),
+                                                  ("utils.py", "", "open:utils.py"),
+                                                  ("README.md", "", "open:README.md"))),
+                       ("Save", "Ctrl+S", "save"), ("Save All", "Ctrl+K S", "saveall"),
+                       ("Close Editor", "Ctrl+W", "close"), ("Exit", "", "note:Use the boss key to leave"))),
              ("Edit", (("Undo", "Ctrl+Z", "undo"), ("Redo", "Ctrl+Y", "redo"),
                        ("Cut", "Ctrl+X", "cut"), ("Copy", "Ctrl+C", "copy"),
-                       ("Paste", "Ctrl+V", "paste"))),
-             ("Selection", (("Select All", "Ctrl+A", "all"),)),
-             ("View", (("Explorer", "Ctrl+B", "sidebar"),)),
-             ("Go", (("Go to File...", "Ctrl+P", None),)),
-             ("Run", (("Start Debugging", "F5", None),)),
-             ("Terminal", (("New Terminal", "Ctrl+`", None),)),
-             ("Help", (("Welcome", "", None),)))
+                       ("Paste", "Ctrl+V", "paste"), ("Find", "Ctrl+F", "find"),
+                       ("Replace", "Ctrl+H", "replace"), ("Toggle Line Comment", "Ctrl+/", "comment"))),
+             ("Selection", (("Select All", "Ctrl+A", "all"), ("Select Line", "Ctrl+L", "selline"),
+                            ("Add Next Occurrence", "Ctrl+D", "nextocc"),
+                            ("Copy Line Down", "Shift+Alt+Down", "dup"),
+                            ("Move Line Up", "Alt+Up", "moveup"), ("Move Line Down", "Alt+Down", "movedown"))),
+             ("View", (("Command Palette...", "Ctrl+Shift+P", "palette"),
+                       ("Appearance", "", None, (("Toggle Sidebar", "Ctrl+B", "sidebar"),
+                                                 ("Toggle Panel", "Ctrl+J", "panel"),
+                                                 ("Toggle Minimap", "", "minimap"),
+                                                 ("Zoom In", "Ctrl+=", "zoomin"),
+                                                 ("Zoom Out", "Ctrl+-", "zoomout"),
+                                                 ("Reset Zoom", "Ctrl+0", "zoomreset"))),
+                       ("Explorer", "Ctrl+Shift+E", "v_explorer"), ("Search", "Ctrl+Shift+F", "v_search"),
+                       ("Source Control", "Ctrl+Shift+G", "v_git"), ("Run", "Ctrl+Shift+D", "v_run"),
+                       ("Extensions", "Ctrl+Shift+X", "v_ext"), ("Problems", "Ctrl+Shift+M", "problems"),
+                       ("Terminal", "Ctrl+`", "terminal"))),
+             ("Go", (("Go to File...", "Ctrl+P", "gotofile"), ("Go to Line/Column...", "Ctrl+G", "gotoline"),
+                     ("Next Editor", "Ctrl+Tab", "nexttab"), ("Previous Editor", "Ctrl+Shift+Tab", "prevtab"),
+                     ("Go to Definition", "F12", "note:No definition found"))),
+             ("Run", (("Start Debugging", "F5", "run"), ("Run Without Debugging", "Ctrl+F5", "run"),
+                      ("Stop Debugging", "Shift+F5", "stop"))),
+             ("Terminal", (("New Terminal", "Ctrl+Shift+`", "terminal"), ("Clear Terminal", "", "clearterm"),
+                           ("Run Active File", "", "run"))),
+             ("Help", (("Welcome", "", "note:Welcome to Visual Studio Code"),
+                       ("Show All Commands", "Ctrl+Shift+P", "palette"),
+                       ("About", "", "note:Version: 1.96.2 (user setup)"))))
+    COMMANDS = (("File: New Untitled Text File", "Ctrl+N", "new"), ("File: Save", "Ctrl+S", "save"),
+                ("File: Save All", "", "saveall"), ("File: Close Editor", "Ctrl+W", "close"),
+                ("File: Close All Editors", "", "closeall"), ("View: Toggle Primary Side Bar", "Ctrl+B", "sidebar"),
+                ("View: Toggle Panel", "Ctrl+J", "panel"), ("View: Toggle Minimap", "", "minimap"),
+                ("View: Zoom In", "Ctrl+=", "zoomin"), ("View: Zoom Out", "Ctrl+-", "zoomout"),
+                ("View: Reset Zoom", "Ctrl+0", "zoomreset"), ("View: Show Explorer", "Ctrl+Shift+E", "v_explorer"),
+                ("View: Show Search", "Ctrl+Shift+F", "v_search"), ("View: Show Source Control", "Ctrl+Shift+G", "v_git"),
+                ("View: Show Run and Debug", "Ctrl+Shift+D", "v_run"), ("View: Show Extensions", "Ctrl+Shift+X", "v_ext"),
+                ("View: Focus Problems", "Ctrl+Shift+M", "problems"), ("Go to File...", "Ctrl+P", "gotofile"),
+                ("Go to Line/Column...", "Ctrl+G", "gotoline"), ("Find", "Ctrl+F", "find"),
+                ("Replace", "Ctrl+H", "replace"), ("Edit: Toggle Line Comment", "Ctrl+/", "comment"),
+                ("Edit: Copy Line Down", "Shift+Alt+Down", "dup"), ("Edit: Delete Line", "Ctrl+Shift+K", "delline"),
+                ("Edit: Select Line", "Ctrl+L", "selline"), ("Fold", "Ctrl+Shift+[", "fold"),
+                ("Unfold", "Ctrl+Shift+]", "unfold"), ("Format Document", "Shift+Alt+F", "format"),
+                ("Terminal: Create New Terminal", "Ctrl+Shift+`", "terminal"), ("Terminal: Clear", "", "clearterm"),
+                ("Debug: Start Debugging", "F5", "run"), ("Debug: Stop", "Shift+F5", "stop"),
+                ("Python: Select Interpreter", "", "interp"), ("Python: Run Python File in Terminal", "", "run"),
+                ("Git: Commit", "", "v_git"), ("Preferences: Open Settings", "Ctrl+,", "note:Settings (UI)"),
+                ("Preferences: Color Theme", "Ctrl+K Ctrl+T", "note:Theme: Dark+ (default dark)"),
+                ("Developer: Reload Window", "", "note:Reloading window..."))
+    EXTENSIONS = (("Python", "ms-python", "IntelliSense, linting, debugging", True),
+                  ("Pylance", "ms-python", "A performant, feature-rich language server", True),
+                  ("GitLens", "eamodio", "Supercharge Git inside VS Code", False),
+                  ("Prettier", "esbenp", "Code formatter using prettier", False),
+                  ("Docker", "ms-azuretools", "Build, manage and deploy containers", False),
+                  ("Black Formatter", "ms-python", "Format Python code with Black", False))
+    TERM_PLAN = ("python -m pytest -q", "git status", "ls", "python main.py", "git log --oneline",
+                 "pip list", "git diff --stat", "python utils.py", "git branch")
 
     def __init__(self, font):
         self.font = font
+        self.font_size = 15
         self.ui = pygame.font.SysFont("segoeui,helveticaneue,arial,dejavusans", 12)
         self.ui_bold = pygame.font.SysFont("segoeui,helveticaneue,arial,dejavusans", 12, bold=True)
         self.small = pygame.font.SysFont("segoeui,helveticaneue,arial,dejavusans", 11)
-        self.tabs = [EditorTab("main.py", "src", "py")]
+        self.files = {}
+        self.tabs = [self.file_tab("main.py", "src")]
         self.active = 0
         self.sidebar = True
+        self.view = "explorer"
         self.folders = {"src": True, "tests": True}
         self.typing = False          # real typing (True) or hackertype (False)
         self.menu = None             # name of the open dropdown
+        self.sub = None              # row of the open submenu
         self.hover = None
+        self.hover_t = 0
         self.clip = ""
         self.untitled = 0
         self.t = 0
@@ -4000,45 +4546,89 @@ class FakeEditor:
         self.last_tab_click = (-10000, None)
         self.rects = {}
         self.panel = None            # None = automatic (tall windows), else True / False
+        self.panel_tab = "TERMINAL"
+        self.minimap = True
         self._w, self._h = 640, 600
-        self.term = ["PS C:\\Users\\dev\\project> python -m pytest -q", "",
-                     "..........................                                 [100%]",
-                     f"26 passed in {random.randint(2, 9) / 10 + 0.1:.2f}s", "",
-                     "PS C:\\Users\\dev\\project> git status",
-                     "On branch main", "Your branch is up to date with 'origin/main'.", "",
-                     "nothing to commit, working tree clean", "",
-                     "PS C:\\Users\\dev\\project> "]
+        self.find = None
+        self.pal = None
+        self.ctx = None
+        self.notes = []
+        self.drag_tab = None
+        self.side_hits = []
+        self.side_focus = None       # "search" or "commit" when typing into a sidebar box
+        self.search_q = ""
+        self.commit_msg = ""
+        self.git = dict(self.GIT_START)
+        self.staged = set()
+        self.exts = {n for n, _, _, on in self.EXTENSIONS if on}
+        self.cwd = []
+        self.term_focus = False
+        self.term_input = ""
+        self.term_hist = []
+        self.term_scroll = 0
+        self.stream_q = []
+        self.stream_t = 0
+        self.debug_t = 0
+        plan = list(self.TERM_PLAN)
+        random.shuffle(plan)
+        self.plan, self.plan_i, self.plan_pos = plan, 0, 0
+        self.term_lines = ["Windows PowerShell", "Copyright (C) Microsoft Corporation. All rights reserved.", "",
+                           self.prompt() + "python -m pytest -q", "",
+                           "..........................                                 [100%]",
+                           f"26 passed in {random.randint(2, 9) / 10 + 0.1:.2f}s", "",
+                           self.prompt() + "git status", "On branch main",
+                           "Your branch is up to date with 'origin/main'.", ""]
+        self.out_lines = ["[Info  - 4:12:01 PM] Starting Pylance language server.",
+                          "[Info  - 4:12:02 PM] Found 4 source files", "[Info  - 4:12:03 PM] Indexing complete."]
 
     @property
     def tab(self):
         return self.tabs[self.active]
 
     # compatibility with the older single-editor API
-    @property
-    def sel(self):
-        return self.tab.sel
-
-    @property
-    def caret(self):
-        return self.tab.caret
-
-    @property
-    def buf(self):
-        return self.tab.buf
-
-    @property
-    def pending(self):
-        return self.tab.pending
-
-    @property
-    def top(self):
-        return self.tab.top
+    sel = property(lambda self: self.tab.sel)
+    caret = property(lambda self: self.tab.caret)
+    buf = property(lambda self: self.tab.buf)
+    pending = property(lambda self: self.tab.pending)
+    top = property(lambda self: self.tab.top)
 
     def text(self, i):
         return self.tab.text(i)
 
+    def file_tab(self, name, folder):
+        if name not in self.files:
+            kind = "md" if name.endswith(".md") else "txt" if name.endswith(".txt") else \
+                "cfg" if name == ".gitignore" else "py"
+            self.files[name] = EditorTab(name, folder, kind)
+        return self.files[name]
+
+    def prompt(self):
+        return "PS C:\\Users\\dev\\" + "\\".join(["project"] + list(self.cwd)) + "> "
+
+    # -- small helpers ----------------------------------------------------------
+    def notify(self, text, btn=None, ttl=6000, action=None):
+        self.notes.append({"text": text, "btn": btn, "ttl": ttl, "action": action})
+        del self.notes[:-4]
+
     def tick(self, dt_ms):
         self.t += dt_ms  # drives the cursor blink
+        self.hover_t += dt_ms
+        for n in list(self.notes):
+            n["ttl"] -= dt_ms
+            if n["ttl"] <= 0:
+                self.notes.remove(n)
+        if self.debug_t > 0:
+            self.debug_t -= dt_ms
+        if self.stream_q:
+            self.stream_t += dt_ms
+            while self.stream_t >= 150 and self.stream_q:
+                self.stream_t -= 150
+                self.term_lines.append(self.stream_q.pop(0))
+                self.term_scroll = 0
+        if not FakeEditor._rec_shown and self.t > 2500:
+            FakeEditor._rec_shown = True
+            self.notify("Do you want to install the recommended extensions for Python?",
+                        "Install", 12000, "ext:GitLens")
 
     def type_keys(self):
         self.tab.type_keys()
@@ -4072,41 +4662,75 @@ class FakeEditor:
                     action(word)
 
     # -- files and tabs ----------------------------------------------------------
-    def open_file(self, name, folder):
+    def open_file(self, name, folder, line=None):
+        tab = self.file_tab(name, folder)
+        if tab in self.tabs:
+            self.active = self.tabs.index(tab)
+        else:
+            self.tabs.append(tab)
+            self.active = len(self.tabs) - 1
+        if line is not None and tab.kind != "diff":
+            tab.caret = (min(line, len(tab.buf) - 1), 0)
+            tab.sel = None
+            tab.center_on(tab.caret[0])
+        self.term_focus = False
+
+    def open_diff(self, name):
+        src = self.file_tab(name, "")
+        title = f"{name} (Working Tree)"
         for i, tb in enumerate(self.tabs):
-            if tb.name == name:
+            if tb.name == title:
                 self.active = i
                 return
-        kind = "md" if name.endswith(".md") else "txt" if name.endswith(".txt") else "py"
-        self.tabs.append(EditorTab(name, folder, kind))
+        lines = [src.text(i) for i in range(len(src.buf) - 1)]
+        self.tabs.append(EditorTab(title, "", "diff", prefill=False, diff_of=lines))
         self.active = len(self.tabs) - 1
 
     def new_file(self):
         self.untitled += 1
-        self.tabs.append(EditorTab(f"Untitled-{self.untitled}", "", "py", prefill=False))
-        self.tabs[-1].kind = "txt"
+        self.tabs.append(EditorTab(f"Untitled-{self.untitled}", "", "txt", prefill=False))
         self.active = len(self.tabs) - 1
 
     def close_tab(self, i=None):
         i = self.active if i is None else i
-        if len(self.tabs) == 1:                 # closing the last one leaves the welcome page
-            self.tabs[0] = EditorTab("main.py", "src", "py")
+        if len(self.tabs) == 1:                 # closing the last one leaves a fresh main.py
+            self.files.pop("main.py", None)
+            self.tabs[0] = self.file_tab("main.py", "src")
             return
         del self.tabs[i]
-        self.active = min(self.active if i > self.active else max(0, self.active - (1 if i <= self.active else 0)),
-                          len(self.tabs) - 1)
+        self.active = min(self.active - (1 if i < self.active else 0), len(self.tabs) - 1)
+        self.active = max(0, self.active)
 
     def next_tab(self, step=1):
         self.active = (self.active + step) % len(self.tabs)
 
+    # -- commands (menus, palette, shortcuts and the context menu all end up here) ----
     def run_command(self, name):
         tb = self.tab
-        if name == "new":
+        self.menu = self.sub = None
+        if name is None:
+            return
+        if name.startswith("note:"):
+            self.notify(name[5:])
+        elif name.startswith("open:"):
+            fname = name[5:]
+            folder = next((f for n, k, f in self.FILES if n == fname), "")
+            self.open_file(fname, folder)
+        elif name.startswith("ext:"):
+            self.exts.add(name[4:])
+            self.notify(f"Extension '{name[4:]}' was successfully installed.")
+        elif name == "new":
             self.new_file()
         elif name == "save":
             tb.dirty = False
+        elif name == "saveall":
+            for t_ in self.tabs:
+                t_.dirty = False
         elif name == "close":
             self.close_tab()
+        elif name == "closeall":
+            self.tabs = [self.file_tab("main.py", "src")]
+            self.active = 0
         elif name == "undo":
             tb.do_undo()
         elif name == "redo":
@@ -4124,35 +4748,586 @@ class FakeEditor:
             tb.select_all()
         elif name == "sidebar":
             self.sidebar = not self.sidebar
-        self.menu = None
+        elif name == "panel":
+            self.panel = not (self.panel_height(self._h) > 0)
+        elif name == "minimap":
+            self.minimap = not self.minimap
+        elif name in ("zoomin", "zoomout", "zoomreset"):
+            self.zoom({"zoomin": 1, "zoomout": -1, "zoomreset": 0}[name])
+        elif name.startswith("v_"):
+            self.show_view(name[2:])
+        elif name == "problems":
+            self.panel, self.panel_tab, self.term_focus = True, "PROBLEMS", False
+        elif name == "terminal":
+            self.panel, self.panel_tab, self.term_focus = True, "TERMINAL", True
+            self.side_focus = None
+        elif name == "clearterm":
+            self.term_lines = []
+        elif name == "find":
+            self.open_find(False)
+        elif name == "replace":
+            self.open_find(True)
+        elif name == "palette":
+            self.pal = {"text": ">", "idx": 0}
+        elif name == "gotofile":
+            self.pal = {"text": "", "idx": 0}
+        elif name == "gotoline":
+            self.pal = {"text": ":", "idx": 0}
+        elif name == "comment":
+            tb.toggle_comment()
+        elif name == "moveup":
+            tb.move_lines(-1)
+        elif name == "movedown":
+            tb.move_lines(1)
+        elif name == "dup":
+            tb.duplicate_lines()
+        elif name == "delline":
+            tb.delete_lines()
+        elif name == "selline":
+            tb.select_line()
+        elif name == "nextocc":
+            tb.select_next_occurrence()
+        elif name == "fold":
+            tb.fold_at_caret(True)
+        elif name == "unfold":
+            tb.fold_at_caret(False)
+        elif name == "nexttab":
+            self.next_tab(1)
+        elif name == "prevtab":
+            self.next_tab(-1)
+        elif name == "run":
+            self.run_active()
+        elif name == "stop":
+            self.stop_run()
+        elif name == "format":
+            self.notify("Formatted with Black (1 file changed).")
+        elif name == "interp":
+            self.notify("Selected interpreter: Python 3.12.1 64-bit ('.venv': venv)")
+
+    def zoom(self, step):
+        self.font_size = 15 if step == 0 else max(9, min(30, self.font_size + step))
+        self.font = pygame.font.SysFont(self.FONT_NAMES, self.font_size)
+        for tb in list(self.files.values()) + self.tabs:
+            tb.cache = {}
+
+    def show_view(self, name):
+        if self.sidebar and self.view == name:
+            self.sidebar = False
+            return
+        self.sidebar, self.view = True, name
+        self.side_focus = {"search": "search", "git": "commit"}.get(name)
+
+    # -- find / replace ------------------------------------------------------------
+    def open_find(self, replace=False):
+        tb = self.tab
+        q = tb.selected_text() if tb.sel_range() and "\n" not in tb.selected_text() else (
+            self.find["q"] if self.find else "")
+        self.find = {"replace": replace or bool(self.find and self.find["replace"]), "q": q, "r": (
+            self.find["r"] if self.find else ""), "field": "r" if replace else "q", "case": False,
+            "idx": 0, "key": None, "matches": []}
+        self.find_update(jump=True)
+
+    def find_matches(self):
+        f, tb = self.find, self.tab
+        if not f or not f["q"]:
+            return []
+        key = (tb.ver, f["q"], f["case"], id(tb))
+        if f["key"] == key:
+            return f["matches"]
+        q = f["q"] if f["case"] else f["q"].lower()
+        out = []
+        for i in range(len(tb.buf)):
+            text = tb.text(i)
+            hay = text if f["case"] else text.lower()
+            j = hay.find(q)
+            while j >= 0 and len(out) < 2000:
+                out.append((i, j, len(q)))
+                j = hay.find(q, j + max(1, len(q)))
+        f["key"], f["matches"] = key, out
+        return out
+
+    def find_update(self, jump=False):
+        f, tb = self.find, self.tab
+        ms = self.find_matches()
+        if not ms:
+            f["idx"] = 0
+            return
+        if jump:
+            line, col = tb.caret
+            f["idx"] = next((k for k, m_ in enumerate(ms) if (m_[0], m_[1]) >= (line, col)), 0)
+            self.find_goto(select=False)
+
+    def find_goto(self, select=True):
+        f, tb = self.find, self.tab
+        ms = self.find_matches()
+        if not ms:
+            return
+        f["idx"] %= len(ms)
+        line, col, n = ms[f["idx"]]
+        if select:
+            tb.sel, tb.caret = ((line, col), (line, col + n)), (line, col + n)
+        if tb.top is not None and not (tb.top <= line < tb.top + max(1, tb.layout["rows"] - 2)):
+            tb.center_on(line)
+
+    def find_step(self, delta):
+        if not self.find:
+            return
+        ms = self.find_matches()
+        if ms:
+            self.find["idx"] = (self.find["idx"] + delta) % len(ms)
+            self.find_goto()
+
+    def find_replace(self, everything=False):
+        f, tb = self.find, self.tab
+        ms = self.find_matches()
+        if not ms or tb.kind == "diff":
+            return
+        tb.begin_edit("edit")
+        if everything:
+            todo = list(reversed(ms))
+        else:
+            todo = [ms[f["idx"] % len(ms)]]
+        for line, col, n in todo:
+            t = tb.text(line)
+            tb.set_text(line, t[:col] + f["r"] + t[col + n:])
+        f["key"] = None
+        if not everything:
+            self.find_goto()
+        else:
+            self.notify(f"Replaced {len(todo)} occurrence{'s' if len(todo) != 1 else ''}.")
+
+    def find_key(self, key, uni, mods):
+        """Typing into the find / replace boxes. Returns True when the key was used."""
+        K = pygame
+        f = self.find
+        field = f["field"]
+        if key == K.K_ESCAPE:
+            self.find = None
+        elif key in (K.K_RETURN, K.K_KP_ENTER):
+            if mods & K.KMOD_ALT and mods & K.KMOD_CTRL:
+                self.find_replace(True)
+            elif field == "r":
+                self.find_replace(False)
+            else:
+                self.find_step(-1 if mods & K.KMOD_SHIFT else 1)
+        elif key == K.K_TAB and f["replace"]:
+            f["field"] = "r" if field == "q" else "q"
+        elif key == K.K_BACKSPACE:
+            f[field] = f[field][:-1]
+            if field == "q":
+                self.find_update(jump=True)
+        elif key == K.K_F3:
+            self.find_step(-1 if mods & K.KMOD_SHIFT else 1)
+        elif uni and uni.isprintable() and not mods & K.KMOD_CTRL:
+            f[field] += uni
+            if field == "q":
+                self.find_update(jump=True)
+        else:
+            return False
+        return True
+
+    # -- command palette -----------------------------------------------------------
+    def pal_items(self):
+        """[(label, detail, action, matched positions)] for the palette's current text."""
+        text = self.pal["text"]
+        out = []
+        if text.startswith(">"):
+            q = text[1:].strip()
+            for title, shortcut, cmd in self.COMMANDS:
+                m_ = fuzzy(q, title) if q else (0, [])
+                if m_:
+                    out.append((m_[0], title, shortcut, cmd, m_[1]))
+            out.sort(key=lambda r_: (r_[0], r_[1]))
+            return [(t_, s_, ("cmd", c_), p_) for _, t_, s_, c_, p_ in out[:12]]
+        if text.startswith(":"):
+            tb = self.tab
+            digits = text[1:].strip()
+            if digits.isdigit():
+                n = max(1, min(int(digits), len(tb.buf)))
+                return [(f"Press Enter to go to line {n}", f"of {len(tb.buf)}", ("line", n), [])]
+            return [(f"Current Line: {tb.caret[0] + 1}, Character: {tb.caret[1] + 1}. "
+                     f"Type a line number between 1 and {len(tb.buf)} to navigate to.", "", None, [])]
+        q = text.strip()
+        for name, kind, folder in self.FILES:
+            if kind != "file":
+                continue
+            path = f"{folder}/{name}" if folder else name
+            m_ = fuzzy(q, name) if q else (0, [])
+            if m_:
+                out.append((m_[0], name, path, ("file", name, folder), m_[1]))
+        for tb in self.tabs:                                 # untitled files too
+            if tb.name.startswith("Untitled") and (not q or fuzzy(q, tb.name)):
+                out.append((50, tb.name, "", ("tab", self.tabs.index(tb), None), []))
+        out.sort(key=lambda r_: (r_[0], r_[1]))
+        return [(t_, d_, a_, p_) for _, t_, d_, a_, p_ in out[:12]]
+
+    def pal_accept(self, item):
+        action = item[2]
+        self.pal = None
+        if not action:
+            return
+        if action[0] == "cmd":
+            self.run_command(action[1])
+        elif action[0] == "file":
+            self.open_file(action[1], action[2])
+        elif action[0] == "tab":
+            self.active = action[1]
+        elif action[0] == "line":
+            tb = self.tab
+            tb.caret, tb.sel = (action[1] - 1, 0), None
+            tb.center_on(action[1] - 1)
+
+    def pal_key(self, key, uni, mods):
+        K = pygame
+        pal = self.pal
+        items = self.pal_items()
+        if key == K.K_ESCAPE:
+            self.pal = None
+        elif key in (K.K_UP, K.K_DOWN):
+            if items:
+                pal["idx"] = (pal["idx"] + (1 if key == K.K_DOWN else -1)) % len(items)
+        elif key in (K.K_RETURN, K.K_KP_ENTER):
+            if items:
+                self.pal_accept(items[min(pal["idx"], len(items) - 1)])
+            else:
+                self.pal = None
+        elif key == K.K_BACKSPACE:
+            pal["text"] = pal["text"][:-1]
+            pal["idx"] = 0
+        elif uni and uni.isprintable() and not mods & K.KMOD_CTRL:
+            pal["text"] += uni
+            pal["idx"] = 0
+
+    # -- run / debug -----------------------------------------------------------------
+    def fake_output(self, name):
+        now = datetime.now()
+        stamp = lambda k: (now.replace(microsecond=0)).strftime("%Y-%m-%d %H:%M:%S") + f",{random.randint(100, 999)}"
+        return [f"{stamp(0)} INFO  starting {name}",
+                f"{stamp(1)} INFO  loaded config from config.yaml",
+                f"{stamp(2)} INFO  connecting to cache backend",
+                f"{stamp(3)} WARNING slow query ({random.randint(210, 480)} ms)",
+                f"{stamp(4)} INFO  processed {random.randint(90, 400)} records",
+                f"{stamp(5)} INFO  done in {random.randint(20, 90) / 100:.2f}s"]
+
+    def pytest_output(self):
+        n = random.randint(18, 40)
+        lines = ["============================= test session starts =============================",
+                 "platform win32 -- Python 3.12.1, pytest-8.3.2, pluggy-1.5.0",
+                 "rootdir: C:\\Users\\dev\\project", f"collected {n} items", "",
+                 "tests\\test_main.py " + "." * min(n, 30) + "                       [100%]", "",
+                 f"============================= {n} passed in {random.randint(20, 90) / 100:.2f}s ============================="]
+        return lines
+
+    def run_active(self):
+        tb = self.tab
+        name = tb.name if tb.kind == "py" else "main.py"
+        self.panel, self.panel_tab, self.term_focus = True, "TERMINAL", False
+        cmd = f"& C:/Users/dev/project/.venv/Scripts/python.exe c:/Users/dev/project/src/{name}"
+        self.term_lines.append(self.prompt() + cmd)
+        self.stream_q = self.fake_output(name) + [""]
+        self.debug_t = 150 * len(self.stream_q) + 600
+
+    def stop_run(self):
+        self.stream_q = []
+        self.debug_t = 0
+
+    @property
+    def running(self):
+        return bool(self.stream_q) or self.debug_t > 0
+
+    # -- the terminal ------------------------------------------------------------------
+    def emit(self, lines, stream=False):
+        if stream:
+            self.stream_q.extend(lines)
+            self.debug_t = 0
+        else:
+            self.term_lines.extend(lines)
+        del self.term_lines[:-600]
+
+    def listing(self):
+        folder = "\\".join(self.cwd)
+        names = []
+        if not self.cwd:
+            names = [(n, "d") for n, k, f in self.FILES if k == "dir"] + \
+                    [(n, "-") for n, k, f in self.FILES if k == "file" and f == ""]
+        else:
+            names = [(n, "-") for n, k, f in self.FILES if k == "file" and f == folder]
+        d = datetime.now().strftime("%m/%d/%Y")
+        out = ["", f"    Directory: C:\\Users\\dev\\{'project' + ('\\' + folder if folder else '')}", "",
+               "Mode                 LastWriteTime         Length Name",
+               "----                 -------------         ------ ----"]
+        for name, kind in names:
+            size = "" if kind == "d" else str(300 + (sum(map(ord, name)) * 37) % 8000)
+            mode = "d-----" if kind == "d" else "-a----"
+            out.append(f"{mode}        {d}   4:12 PM {size:>10} {name}")
+        return out + [""]
+
+    def git_status_lines(self):
+        out = ["On branch main", "Your branch is up to date with 'origin/main'.", ""]
+        staged = [n for n in self.git if n in self.staged]
+        changed = [n for n in self.git if n not in self.staged and self.git[n] == "M"]
+        untracked = [n for n in self.git if n not in self.staged and self.git[n] == "U"]
+        if staged:
+            out += ["Changes to be committed:", '  (use "git restore --staged <file>..." to unstage)']
+            out += [f"\tmodified:   {n}" if self.git[n] == "M" else f"\tnew file:   {n}" for n in staged] + [""]
+        if changed:
+            out += ["Changes not staged for commit:",
+                    '  (use "git add <file>..." to update what will be committed)']
+            out += [f"\tmodified:   src/{n}" for n in changed] + [""]
+        if untracked:
+            out += ["Untracked files:", '  (use "git add <file>..." to include in what will be committed)']
+            out += [f"\tsrc/{n}" for n in untracked] + [""]
+        if not (staged or changed or untracked):
+            out += ["nothing to commit, working tree clean"]
+        return out
+
+    def commit(self, msg):
+        files = [n for n in self.git if n in self.staged] or list(self.git)
+        for n in files:
+            self.git.pop(n, None)
+        self.staged -= set(files)
+        h = "".join(random.choice("0123456789abcdef") for _ in range(7))
+        return [f"[main {h}] {msg}", f" {len(files)} file{'s' if len(files) != 1 else ''} changed, "
+                f"{random.randint(5, 60)} insertions(+), {random.randint(0, 20)} deletions(-)"]
+
+    def term_run(self, cmd):
+        self.term_lines.append(self.prompt() + cmd)
+        parts = cmd.strip().split()
+        if not parts:
+            return
+        c, args = parts[0].lower(), parts[1:]
+        if cmd.strip() not in self.term_hist[-1:]:
+            self.term_hist.append(cmd.strip())
+        if c in ("clear", "cls"):
+            self.term_lines = []
+        elif c in ("ls", "dir", "gci"):
+            self.emit(self.listing())
+        elif c == "pwd":
+            self.emit(["", "Path", "----", self.prompt()[3:-2], ""])
+        elif c == "cd":
+            target = args[0].strip("\\/") if args else ""
+            if target in ("..", "") and self.cwd:
+                self.cwd.pop()
+            elif target in ("src", "tests") and not self.cwd:
+                self.cwd.append(target)
+            elif target not in ("..", "", "."):
+                self.emit([f"\x01cd : Cannot find path 'C:\\Users\\dev\\project\\{target}' because it does not exist."])
+        elif c == "echo":
+            self.emit([" ".join(args)])
+        elif c in ("cat", "type") and args:
+            tab = self.files.get(args[0].replace("src/", "").replace("tests/", ""))
+            if tab and tab.kind != "diff":
+                self.emit([tab.text(i) for i in range(min(12, len(tab.buf) - 1))])
+            else:
+                self.emit([f"\x01Get-Content : Cannot find path '{args[0]}' because it does not exist."])
+        elif c == "git":
+            sub = args[0] if args else ""
+            if sub == "status":
+                self.emit(self.git_status_lines())
+            elif sub == "add":
+                self.staged |= set(self.git)
+            elif sub == "commit":
+                msg = " ".join(args[2:]).strip('"\'') if "-m" in args else "update"
+                if not self.git:
+                    self.emit(["On branch main", "nothing to commit, working tree clean"])
+                else:
+                    self.emit(self.commit(msg))
+            elif sub == "log":
+                self.emit(["a3f9c21 Fix lock delay edge case", "91be07d Add match rules page",
+                           "5c2d4aa Refactor garbage handling", "0f7e1b3 Add PvE difficulty levels",
+                           "d84a6e2 Initial commit"])
+            elif sub == "branch":
+                self.emit(["* main", "  dev", "  feature/lan"])
+            elif sub == "diff":
+                self.emit([f" src/{n} | {random.randint(2, 30)} ++++++++----" for n in self.git] +
+                          [f" {len(self.git)} files changed, {random.randint(10, 80)} insertions(+), 12 deletions(-)"]
+                          if self.git else [])
+            elif sub in ("push", "pull", "fetch"):
+                self.emit(["Enumerating objects: 9, done.", "Counting objects: 100% (9/9), done.",
+                           "Writing objects: 100% (5/5), 1.2 KiB | 1.2 MiB/s, done.",
+                           "To https://github.com/dev/project.git", "   a3f9c21..b81d0e4  main -> main"], stream=True)
+            else:
+                self.emit(["git version 2.43.0.windows.1"])
+        elif c in ("python", "py", "python3"):
+            if args[:1] == ["--version"] or args[:1] == ["-V"]:
+                self.emit(["Python 3.12.1"])
+            elif args[:2] == ["-m", "pytest"]:
+                self.emit(self.pytest_output(), stream=True)
+            elif args:
+                self.emit(self.fake_output(args[0]), stream=True)
+            else:
+                self.emit(["Python 3.12.1 (tags/v3.12.1) [MSC v.1937 64 bit (AMD64)] on win32",
+                           'Type "help", "copyright", "credits" or "license" for more information.'])
+        elif c == "pytest":
+            self.emit(self.pytest_output(), stream=True)
+        elif c == "pip":
+            if args[:1] == ["list"]:
+                self.emit(["Package    Version", "---------- -------", "pip        24.0", "pygame     2.6.1",
+                           "pytest     8.3.2", "requests   2.32.3", "setuptools 69.0.3"])
+            elif args[:1] == ["install"] and len(args) > 1:
+                self.emit([f"Collecting {args[1]}", f"  Downloading {args[1]}-1.4.2-py3-none-any.whl (84 kB)",
+                           f"Installing collected packages: {args[1]}", f"Successfully installed {args[1]}-1.4.2"],
+                          stream=True)
+            else:
+                self.emit(["pip 24.0 from C:\\Users\\dev\\project\\.venv\\Lib\\site-packages\\pip (python 3.12)"])
+        elif c in ("node", "npm"):
+            self.emit(["v20.11.0" if c == "node" else "10.2.4"])
+        elif c == "code":
+            pass
+        elif c == "help":
+            self.emit(["Commands: ls, cd, pwd, cat, echo, clear, git, python, pytest, pip"])
+        elif c == "exit":
+            self.emit(["(close the terminal with Ctrl+J)"])
+        else:
+            self.emit([f"\x01{c} : The term '{c}' is not recognized as the name of a cmdlet, function, script file, or "
+                       "operable program. Check the spelling of the name, or if a path was included, verify that the "
+                       "path is correct and try again.", "\x01At line:1 char:1", f"\x01+ {c}", "\x01+ " + "~" * len(c),
+                       f"\x01    + CategoryInfo          : ObjectNotFound: ({c}:String) [], CommandNotFoundException",
+                       "\x01    + FullyQualifiedErrorId : CommandNotFoundException"])
+        self.term_scroll = 0
+
+    def term_key(self, key, uni, mods):
+        K = pygame
+        ctrl = bool(mods & K.KMOD_CTRL)
+        if key == K.K_ESCAPE:
+            self.term_focus = False
+            return
+        if self.running:
+            if ctrl and key == K.K_c:
+                self.stop_run()
+                self.term_lines.append("^C")
+            return
+        if ctrl and key == K.K_l:
+            self.term_lines = []
+        elif ctrl and key == K.K_c:
+            self.term_lines.append(self.prompt() + self.term_input + "^C")
+            self.term_input = ""
+        elif key in (K.K_RETURN, K.K_KP_ENTER):
+            cmd, self.term_input = self.term_input, ""
+            self.term_run(cmd)
+            self.plan_i, self.plan_pos = (self.plan_i + 1) % len(self.plan), 0
+        elif key == K.K_BACKSPACE:
+            if self.term_input:
+                self.term_input = self.term_input[:-1]
+                self.plan_pos = max(0, self.plan_pos - 1)
+        elif key == K.K_UP and self.term_hist:
+            cur = self.term_hist.index(self.term_input) if self.term_input in self.term_hist else len(self.term_hist)
+            self.term_input = self.term_hist[max(0, cur - 1)]
+        elif key == K.K_DOWN and self.term_hist:
+            cur = self.term_hist.index(self.term_input) if self.term_input in self.term_hist else len(self.term_hist)
+            self.term_input = self.term_hist[cur + 1] if cur + 1 < len(self.term_hist) else ""
+        elif self.typing:
+            if uni and uni.isprintable():
+                self.term_input += uni
+        elif key in (K.K_LEFT, K.K_RIGHT, K.K_HOME, K.K_END, K.K_PAGEUP, K.K_PAGEDOWN, K.K_TAB) or ctrl:
+            return
+        else:                                    # hackertype: spell out a planned command
+            cmd = self.plan[self.plan_i]
+            if self.plan_pos < len(cmd):
+                self.term_input += cmd[self.plan_pos]
+                self.plan_pos += 1
+            else:
+                done, self.term_input = self.term_input, ""
+                self.term_run(done)
+                self.plan_i, self.plan_pos = (self.plan_i + 1) % len(self.plan), 0
 
     # -- keyboard ---------------------------------------------------------------
     def key(self, key, uni, mods):
         """One key press while the editor is up (the App handles the exit keys)."""
         K = pygame
-        ctrl, shift = bool(mods & K.KMOD_CTRL), bool(mods & K.KMOD_SHIFT)
+        ctrl, shift, alt = bool(mods & K.KMOD_CTRL), bool(mods & K.KMOD_SHIFT), bool(mods & K.KMOD_ALT)
         tb = self.tab
-        if key == K.K_ESCAPE and self.menu:
-            self.menu = None
+        self.hover_t = 0
+        if self.ctx:
+            self.ctx = None
+            if key == K.K_ESCAPE:
+                return
+        if self.pal is not None and not (ctrl and key in (K.K_p, K.K_g)):
+            self.pal_key(key, uni, mods)
             return
-        self.menu = None
+        if self.menu and key == K.K_ESCAPE:
+            self.menu = self.sub = None
+            return
+        self.menu = self.sub = None
+        # shortcuts that work everywhere
         if ctrl:
-            names = {K.K_n: "new", K.K_w: "close", K.K_s: "save", K.K_b: "sidebar",
-                     K.K_a: "all", K.K_c: "copy", K.K_x: "cut", K.K_v: "paste", K.K_y: "redo"}
-            if key == K.K_z:
-                self.run_command("redo" if shift else "undo")
-            elif key in names:
+            if shift:
+                table = {K.K_p: "palette", K.K_f: "v_search", K.K_g: "v_git", K.K_e: "v_explorer",
+                         K.K_x: "v_ext", K.K_d: "v_run", K.K_m: "problems", K.K_k: "delline",
+                         K.K_LEFTBRACKET: "fold", K.K_RIGHTBRACKET: "unfold", K.K_BACKQUOTE: "terminal"}
+                if key in table:
+                    self.run_command(table[key])
+                    return
+                if key == K.K_z:
+                    self.run_command("redo")
+                    return
+                if key == K.K_TAB:
+                    self.next_tab(-1)
+                    return
+                if key in (K.K_RETURN, K.K_KP_ENTER):
+                    tb.insert_line(above=True)
+                    return
+            names = {K.K_n: "new", K.K_w: "close", K.K_s: "save", K.K_b: "sidebar", K.K_a: "all",
+                     K.K_c: "copy", K.K_x: "cut", K.K_v: "paste", K.K_y: "redo", K.K_z: "undo",
+                     K.K_f: "find", K.K_h: "replace", K.K_p: "gotofile", K.K_g: "gotoline",
+                     K.K_j: "panel", K.K_d: "nextocc", K.K_l: "selline", K.K_SLASH: "comment",
+                     K.K_EQUALS: "zoomin", K.K_PLUS: "zoomin", K.K_KP_PLUS: "zoomin",
+                     K.K_MINUS: "zoomout", K.K_KP_MINUS: "zoomout", K.K_0: "zoomreset",
+                     K.K_BACKQUOTE: "terminal", K.K_o: "gotofile"}
+            if self.term_focus and key in (K.K_c, K.K_l) and self.panel_height(self._h):
+                self.term_key(key, uni, mods)
+                return
+            if (self.find and self.find["field"] and key in (K.K_v, K.K_a) and False):
+                pass
+            if key in names:
                 self.run_command(names[key])
-            elif key in (K.K_TAB, K.K_PAGEDOWN, K.K_PAGEUP):
-                self.next_tab(-1 if (shift and key == K.K_TAB) or key == K.K_PAGEUP else 1)
+                return
+            if key in (K.K_TAB, K.K_PAGEDOWN, K.K_PAGEUP):
+                self.next_tab(-1 if key == K.K_PAGEUP else 1)
             elif K.K_1 <= key <= K.K_9:
                 self.active = min(len(self.tabs) - 1, key - K.K_1)
-            elif key == K.K_j:
-                self.panel = not (self.panel_height(self._h) > 0)
             elif key in (K.K_BACKSPACE, K.K_DELETE):
                 (self.backspace if key == K.K_BACKSPACE else self.delete)(True)
-            elif self.typing and key in (K.K_LEFT, K.K_RIGHT, K.K_HOME, K.K_END):
-                tb.move(key, shift, True)
+            elif key in (K.K_LEFT, K.K_RIGHT, K.K_HOME, K.K_END, K.K_UP, K.K_DOWN) and tb.kind != "diff":
+                if key in (K.K_UP, K.K_DOWN):
+                    tb.scroll_by(-1 if key == K.K_UP else 1)
+                else:
+                    tb.move(key, shift, True)
+            elif key == K.K_RETURN:
+                tb.insert_line()
+            elif key == K.K_LEFTBRACKET:
+                tb.indent_lines(True)
+            elif key == K.K_RIGHTBRACKET:
+                tb.indent_lines(False)
+            return
+        if key == K.K_F5:
+            self.run_command("stop" if shift else "run")
+            return
+        if key == K.K_F12:
+            self.notify("No definition found")
+            return
+        if key == K.K_F3 and self.find:
+            self.find_step(-1 if shift else 1)
+            return
+        if self.find and self.find_focus_keys(key, uni, mods):
+            return
+        if alt and not shift and key in (K.K_UP, K.K_DOWN):
+            tb.move_lines(-1 if key == K.K_UP else 1)
+            return
+        if alt and shift and key == K.K_DOWN:
+            tb.duplicate_lines()
+            return
+        if alt and shift and key == K.K_f:
+            self.run_command("format")
+            return
+        if self.side_focus and self.side_key(key, uni, mods):
+            return
+        if self.term_focus and self.panel_height(self._h) and self.panel_tab == "TERMINAL":
+            self.term_key(key, uni, mods)
+            return
+        if key == K.K_ESCAPE:
+            tb.popup = None
+            tb.sel = None if tb.sel else tb.sel
             return
         if key == K.K_BACKSPACE:
             self.backspace(False)
@@ -4160,11 +5335,21 @@ class FakeEditor:
         if key == K.K_DELETE:
             self.delete(False)
             return
+        if tb.kind == "diff":
+            if key in (K.K_UP, K.K_DOWN, K.K_PAGEUP, K.K_PAGEDOWN):
+                tb.scroll_by({K.K_UP: -1, K.K_DOWN: 1, K.K_PAGEUP: -15, K.K_PAGEDOWN: 15}[key])
+            return
         nav = (K.K_UP, K.K_DOWN, K.K_LEFT, K.K_RIGHT, K.K_HOME, K.K_END, K.K_PAGEUP, K.K_PAGEDOWN)
-        if key in nav and not (self.typing and tb.popup and key in (K.K_UP, K.K_DOWN)):
+        pop = tb.popup
+        if key in (K.K_UP, K.K_DOWN) and pop and self.typing:
+            pop["idx"] = (pop["idx"] + (1 if key == K.K_DOWN else -1)) % len(pop["items"])
+            return
+        if key in nav:
             tb.move(key, shift)                  # arrows etc. move the cursor in both modes
             tb.popup = None
             return
+        if key == K.K_SPACE and False:
+            pass
         if not self.typing:                      # hackertype: any other key types one character
             if key == K.K_ESCAPE or K.K_F1 <= key <= K.K_F12 or key in (
                     K.K_INSERT, K.K_PRINT, K.K_PAUSE, K.K_NUMLOCK, K.K_SCROLLOCK, K.K_LGUI, K.K_RGUI,
@@ -4172,26 +5357,73 @@ class FakeEditor:
                 return
             tb.type_keys()
             return
-        pop = tb.popup
-        if key in (K.K_UP, K.K_DOWN) and pop:
-            pop["idx"] = (pop["idx"] + (1 if key == K.K_DOWN else -1)) % len(pop["items"])
-        elif key == K.K_ESCAPE:
-            tb.popup = None
-        elif key in (K.K_UP, K.K_DOWN, K.K_LEFT, K.K_RIGHT, K.K_HOME, K.K_END,
-                     K.K_PAGEUP, K.K_PAGEDOWN):
-            tb.move(key, shift)
-            tb.popup = None
-        elif key in (K.K_RETURN, K.K_KP_ENTER):
+        if key in (K.K_RETURN, K.K_KP_ENTER):
             if not tb.accept_popup():
                 tb.newline()
         elif key == K.K_TAB:
-            if not tb.accept_popup():
+            if tb.accept_popup():
+                pass
+            elif tb.sel_range() and tb.line_span()[0] != tb.line_span()[1]:
+                tb.indent_lines(False)
+            elif shift:
+                tb.indent_lines(True)
+            else:
                 tb.tab()
+        elif key == K.K_SPACE and ctrl:
+            tb.update_popup(force=True)
         elif uni and uni.isprintable():
             tb.type_char(uni)
             tb.update_popup()
+            if uni == ".":
+                tb.update_popup(force=True)
 
-    # -- layout --------------------------------------------------------------------
+    def find_focus_keys(self, key, uni, mods):
+        return self.find_key(key, uni, mods)
+
+    def side_key(self, key, uni, mods):
+        """Typing into the Search box or the commit-message box. True when used."""
+        K = pygame
+        attr = "search_q" if self.side_focus == "search" else "commit_msg"
+        if key == K.K_ESCAPE:
+            self.side_focus = None
+        elif key == K.K_BACKSPACE:
+            setattr(self, attr, getattr(self, attr)[:-1])
+        elif key in (K.K_RETURN, K.K_KP_ENTER):
+            if attr == "commit_msg":
+                self.do_commit()
+        elif uni and uni.isprintable() and not mods & K.KMOD_CTRL:
+            setattr(self, attr, getattr(self, attr) + uni)
+        else:
+            return False
+        return True
+
+    def do_commit(self):
+        msg = self.commit_msg.strip()
+        if not msg:
+            self.notify("Please provide a commit message.")
+        elif not self.git:
+            self.notify("There are no changes to commit.")
+        else:
+            lines = self.commit(msg)
+            self.commit_msg = ""
+            self.term_lines.extend([self.prompt() + f'git commit -m "{msg}"'] + lines)
+            self.notify(lines[0])
+
+    def search_results(self):
+        q = self.search_q.strip().lower()
+        if len(q) < 2:
+            return []
+        out = []
+        for name, kind, folder in self.FILES:
+            if kind != "file":
+                continue
+            tb = self.file_tab(name, folder)
+            hits = [(i, tb.text(i).strip()) for i in range(len(tb.buf)) if q in tb.text(i).lower()][:8]
+            if hits:
+                out.append((name, folder, hits))
+        return out
+
+    # -- geometry ------------------------------------------------------------------
     def side_w(self, w):
         return (self.SIDE_W if w < 900 else 230) if self.sidebar else 0
 
@@ -4203,14 +5435,14 @@ class FakeEditor:
     def layout(self, w, h):
         side = self.side_w(w)
         ex = self.ACTIVITY_W + side
-        mm = (self.MINIMAP_W if w < 900 else 100) if w >= 520 else 0
+        mm = ((self.MINIMAP_W if w < 900 else 100) if w >= 520 else 0) if self.minimap else 0
         top = self.TITLE_H + self.TAB_H + self.CRUMB_H
         ph = self.panel_height(h)
         return {"side": side, "ex": ex, "mm": mm, "top": top, "ph": ph,
                 "ew": w - ex - mm - self.SCROLL_W, "eh": h - top - self.STATUS_H - ph}
 
     def tab_rects(self, w):
-        lay = self.layout(w, 600)
+        lay = self.layout(w, self._h)
         x = self.ACTIVITY_W + lay["side"]
         avail = w - x
         widths = [max(80, self.ui.size(tb.name)[0] + 62) for tb in self.tabs]
@@ -4234,8 +5466,15 @@ class FakeEditor:
     def dropdown_rect(self, w):
         for (name, items), r_ in zip(self.MENUS, self.menu_rects()):
             if name == self.menu:
-                return pygame.Rect(r_.x, self.TITLE_H, 230, 8 + 24 * len(items)), items
+                return pygame.Rect(r_.x, self.TITLE_H, 250, 8 + 24 * len(items)), items
         return None, ()
+
+    def submenu_rect(self, w):
+        drop, items = self.dropdown_rect(w)
+        if not drop or self.sub is None or self.sub >= len(items) or len(items[self.sub]) < 4:
+            return None, ()
+        subs = items[self.sub][3]
+        return pygame.Rect(drop.right - 2, drop.y + 4 + self.sub * 24 - 4, 220, 8 + 24 * len(subs)), subs
 
     def sidebar_rows(self, w=None):
         sw = self.side_w(self._w if w is None else w) or self.SIDE_W
@@ -4249,89 +5488,361 @@ class FakeEditor:
                 y += 22
         return rows
 
+    def activity_rects(self):
+        return [pygame.Rect(0, self.TITLE_H + k * 48, self.ACTIVITY_W, 48) for k in range(5)]
+
+    def problem_counts(self):
+        errs = warns = 0
+        for _, sev, _, _ in self.tab.problems():
+            if sev == "error":
+                errs += 1
+            else:
+                warns += 1
+        return errs, warns
+
+    def ctx_command(self, name):
+        if name == "closeothers":
+            keep = self.tab
+            self.tabs, self.active = [keep], 0
+        elif name == "closeright":
+            del self.tabs[self.active + 1:]
+        elif name == "revealtab":
+            self.show_view("explorer") if not self.sidebar or self.view != "explorer" else None
+        else:
+            self.run_command(name)
+
+    def open_ctx(self, pos, items):
+        self.ctx = {"x": pos[0], "y": pos[1], "items": items}
+
+    def tab_drop_index(self, x, w):
+        for i, r_ in enumerate(self.tab_rects(w)):
+            if x < r_.centerx:
+                return i
+        return len(self.tabs) - 1
+
     # -- mouse ---------------------------------------------------------------------
-    def mouse_down(self, pos, button=1, w=640, h=600):
+    def mouse_down(self, pos, button=1, w=None, h=None):
+        w = self._w if w is None else w
+        h = self._h if h is None else h
+        self._w, self._h = w, h
         x, y = pos
         K = pygame
-        # open dropdown first
+        self.hover_t = 0
+        # transient layers first -------------------------------------------------
+        if self.ctx:
+            c = self.ctx
+            box = self.ctx_rect()
+            self.ctx = None
+            if box.collidepoint(pos):
+                idx = (y - box.y - 4) // 24
+                if 0 <= idx < len(c["items"]) and c["items"][idx][1]:
+                    self.ctx_command(c["items"][idx][1])
+            return
+        if self.pal is not None:
+            box = self.rects.get("pal")
+            if box and box.collidepoint(pos):
+                items = self.pal_items()
+                idx = (y - self.rects["pal_list_y"]) // 24
+                if 0 <= idx < len(items) and button == 1:
+                    self.pal_accept(items[idx])
+            else:
+                self.pal = None
+            return
+        for n in list(self.notes):
+            r_ = self.rects.get(("note", id(n)))
+            if r_ and r_.collidepoint(pos):
+                btn = self.rects.get(("notebtn", id(n)))
+                if btn and btn.collidepoint(pos) and n["action"]:
+                    self.run_command(n["action"])
+                self.notes.remove(n)
+                return
         drop, items = self.dropdown_rect(w)
         if self.menu:
+            srect, subs = self.submenu_rect(w)
+            if srect and srect.collidepoint(pos):
+                idx = (y - srect.y - 4) // 24
+                if 0 <= idx < len(subs) and subs[idx][2]:
+                    self.run_command(subs[idx][2])
+                return
             if drop and drop.collidepoint(pos):
                 idx = (y - drop.y - 4) // 24
-                if 0 <= idx < len(items) and items[idx][2]:
-                    self.run_command(items[idx][2])
-                    return
+                if 0 <= idx < len(items):
+                    if len(items[idx]) > 3:
+                        self.sub = idx
+                    elif items[idx][2]:
+                        self.run_command(items[idx][2])
                 return
-            self.menu = None
+            self.menu = self.sub = None
+        # title bar ---------------------------------------------------------------
         if y < self.TITLE_H:
             for (name, _), r_ in zip(self.MENUS, self.menu_rects()):
                 if r_.collidepoint(pos):
                     self.menu = None if self.menu == name else name
+                    self.sub = None
+                    return
+            pill = self.rects.get("pill")
+            if pill and pill.collidepoint(pos):
+                self.run_command("gotofile")
             return
-        if x < self.ACTIVITY_W and y < self.TITLE_H + 46 + 8:
-            if y >= self.TITLE_H:
-                self.sidebar = not self.sidebar
+        if y >= h - self.STATUS_H:
+            for r_, cmd in self.rects.get("status", []):
+                if r_.collidepoint(pos):
+                    self.run_command(cmd)
+                    return
+            return
+        # activity bar --------------------------------------------------------------
+        if x < self.ACTIVITY_W:
+            for k, r_ in enumerate(self.activity_rects()):
+                if r_.collidepoint(pos):
+                    self.show_view(self.VIEWS[k])
             return
         lay = self.layout(w, h)
         if self.sidebar and x < self.ACTIVITY_W + lay["side"]:
+            self.side_click(pos, button, w, h)
+            return
+        self.side_focus = None
+        # tab bar -------------------------------------------------------------------
+        if self.TITLE_H <= y < self.TITLE_H + self.TAB_H:
+            now = K.time.get_ticks()
+            for i, r_ in enumerate(self.tab_rects(w)):
+                if r_.collidepoint(pos):
+                    close_box = K.Rect(r_.right - 24, r_.y + 8, 18, 18)
+                    if button == 2 or (button == 1 and close_box.collidepoint(pos)):
+                        self.close_tab(i)
+                    elif button == 3:
+                        self.active = i
+                        self.open_ctx(pos, [("Close", "close"), ("Close Others", "closeothers"),
+                                            ("Close to the Right", "closeright"), ("Close All", "closeall"),
+                                            ("Copy Path", "note:Path copied"),
+                                            ("Reveal in Explorer", "v_explorer")])
+                    else:
+                        self.active = i
+                        self.drag_tab = {"i": i, "x": x, "moved": False}
+                    return
+            last_t, _ = self.last_tab_click
+            if button == 1 and now - last_t < 400:       # double-click on the empty bar
+                self.new_file()
+            self.last_tab_click = (now, pos)
+            return
+        # bottom panel ----------------------------------------------------------------
+        if lay["ph"] and y >= h - self.STATUS_H - lay["ph"]:
+            for r_, label in self.rects.get("panel_tabs", []):
+                if r_.collidepoint(pos):
+                    self.panel_tab = label
+                    return
+            cl = self.rects.get("panel_close")
+            if cl and cl.collidepoint(pos):
+                self.panel = False
+                return
+            self.term_focus = self.panel_tab == "TERMINAL"
+            self.side_focus = None
+            return
+        self.term_focus = False
+        # find widget -------------------------------------------------------------------
+        if self.find:
+            for name in ("find_q", "find_r"):
+                r_ = self.rects.get(name)
+                if r_ and r_.collidepoint(pos):
+                    self.find["field"] = name[-1]
+                    return
+            for name, fn in (("find_prev", lambda: self.find_step(-1)), ("find_next", lambda: self.find_step(1)),
+                             ("find_close", lambda: setattr(self, "find", None)),
+                             ("find_case", self.toggle_case), ("find_one", lambda: self.find_replace(False)),
+                             ("find_all", lambda: self.find_replace(True)),
+                             ("find_toggle", self.toggle_replace)):
+                r_ = self.rects.get(name)
+                if r_ and r_.collidepoint(pos):
+                    fn()
+                    return
+        # editor area -------------------------------------------------------------------
+        if lay["top"] <= y < lay["top"] + lay["eh"]:
+            mm_x = w - lay["mm"] - self.SCROLL_W
+            tb = self.tab
+            if x >= mm_x:                  # click the minimap / scrollbar
+                frac = (y - lay["top"]) / max(1, lay["eh"])
+                rows = tb.layout["rows"]
+                if tb.kind == "diff":
+                    tb.dtop = max(0, int(frac * len(tb.diff) - rows / 2))
+                else:
+                    tb.top = max(0, min(max(0, len(tb.buf) - rows + 3), int(frac * len(tb.buf) - rows / 2)))
+                return
+            if x < self.ACTIVITY_W + lay["side"]:
+                return
+            for r_, line in self.rects.get("folds", []):
+                if r_.collidepoint(pos) and button == 1:
+                    tb.toggle_fold(line)
+                    return
+            if tb.kind == "diff":
+                return
+            if button == 3:
+                if not tb.sel_range():
+                    tb.mouse_down(pos, self.font)
+                    tb.mouse_up()
+                self.open_ctx(pos, [("Go to Definition", "note:No definition found"),
+                                    ("Find All References", "note:No references found"), ("", None),
+                                    ("Cut", "cut"), ("Copy", "copy"), ("Paste", "paste"), ("", None),
+                                    ("Select All", "all"), ("Toggle Line Comment", "comment"),
+                                    ("Command Palette...", "palette")])
+                return
+            if button == 1:
+                tb.mouse_down(pos, self.font, bool(K.key.get_mods() & K.KMOD_SHIFT) if K.get_init() else False)
+
+    def ctx_rect(self):
+        c = self.ctx
+        wd = 210
+        return pygame.Rect(min(c["x"], self._w - wd - 4), min(c["y"], self._h - 24 * len(c["items"]) - 12),
+                           wd, 8 + 24 * len(c["items"]))
+
+    def toggle_case(self):
+        self.find["case"] = not self.find["case"]
+        self.find["key"] = None
+
+    def toggle_replace(self):
+        self.find["replace"] = not self.find["replace"]
+
+    def side_click(self, pos, button, w, h):
+        x, y = pos
+        if self.view == "explorer":
             for r_, name, kind, folder in self.sidebar_rows(w):
                 if r_.collidepoint(pos):
-                    if kind == "dir":
+                    if button == 3:
+                        self.open_ctx(pos, [("Open", f"open:{name}") if kind == "file" else ("Collapse", None),
+                                            ("Rename...", "note:Rename is disabled in this workspace"),
+                                            ("Delete", "note:Moved to Recycle Bin"),
+                                            ("Copy Path", "note:Path copied"),
+                                            ("Open in Integrated Terminal", "terminal")])
+                    elif kind == "dir":
                         self.folders[name] = not self.folders.get(name, True)
                     else:
                         self.open_file(name, folder)
                     return
             return
-        if self.TITLE_H <= y < self.TITLE_H + self.TAB_H and x >= self.ACTIVITY_W + lay["side"]:
-            now = K.time.get_ticks()
-            for i, r_ in enumerate(self.tab_rects(w)):
-                if r_.collidepoint(pos):
-                    close_box = K.Rect(r_.right - 24, r_.y + 8, 18, 18)
-                    if button == 2 or close_box.collidepoint(pos):
-                        self.close_tab(i)
-                    else:
-                        self.active = i
-                    return
-            last_t, _ = self.last_tab_click
-            if now - last_t < 400:                       # double-click on the empty bar
-                self.new_file()
-            self.last_tab_click = (now, pos)
+        self.side_focus = None
+        for r_, act in self.side_hits:
+            if not r_.collidepoint(pos):
+                continue
+            kind = act[0]
+            if kind == "focus":
+                self.side_focus = act[1]
+            elif kind == "open":
+                self.open_file(act[1], act[2], act[3] if len(act) > 3 else None)
+            elif kind == "diff":
+                if button == 1:
+                    self.open_diff(act[1])
+            elif kind == "stage":
+                (self.staged.discard if act[1] in self.staged else self.staged.add)(act[1])
+            elif kind == "commit":
+                self.do_commit()
+            elif kind == "run":
+                self.run_active()
+            elif kind == "install":
+                self.run_command("ext:" + act[1])
             return
-        # editor area
-        if lay["top"] <= y < lay["top"] + lay["eh"]:
-            mm_x = w - lay["mm"] - self.SCROLL_W
-            if x >= mm_x:                  # click the minimap / scrollbar
-                tb = self.tab
-                frac = (y - lay["top"]) / max(1, lay["eh"])
-                rows = tb.layout["rows"]
-                tb.top = max(0, min(max(0, len(tb.buf) - rows + 3),
-                                    int(frac * len(tb.buf) - rows / 2)))
-                return
-            if x >= self.ACTIVITY_W + lay["side"] and button == 1:
-                self.tab.mouse_down(pos, self.font)
 
-    def mouse_move(self, pos, w=640, h=600):
+    def mouse_move(self, pos, w=None, h=None):
+        if self.hover != pos:
+            self.hover_t = 0
         self.hover = pos
+        if self.drag_tab:
+            d = self.drag_tab
+            if abs(pos[0] - d["x"]) > 6:
+                d["moved"] = True
+            if d["moved"] and 0 <= d["i"] < len(self.tabs):
+                j = self.tab_drop_index(pos[0], self._w)
+                if j != d["i"]:
+                    self.tabs.insert(j, self.tabs.pop(d["i"]))
+                    d["i"] = self.active = j
         self.tab.mouse_move(pos, self.font)
         if self.menu:                                     # hovering another menu switches
             for (name, _), r_ in zip(self.MENUS, self.menu_rects()):
-                if r_.collidepoint(pos) and pos[1] < self.TITLE_H:
-                    self.menu = name
+                if r_.collidepoint(pos) and pos[1] < self.TITLE_H and self.menu != name:
+                    self.menu, self.sub = name, None
+            drop, items = self.dropdown_rect(self._w)
+            if drop and drop.collidepoint(pos):
+                idx = (pos[1] - drop.y - 4) // 24
+                self.sub = idx if 0 <= idx < len(items) and len(items[idx]) > 3 else (
+                    self.sub if self.submenu_rect(self._w)[0] and self.submenu_rect(self._w)[0].collidepoint(pos)
+                    else None)
 
     def mouse_up(self):
+        self.drag_tab = None
         self.tab.mouse_up()
 
-    def wheel(self, dy):
+    def wheel(self, dy, ctrl=False):
+        if ctrl:
+            self.zoom(1 if dy > 0 else -1)
+            return
+        h, hv = self._h, self.hover
+        ph = self.panel_height(h)
+        if hv and ph and hv[1] >= h - self.STATUS_H - ph:
+            self.term_scroll = max(0, self.term_scroll + dy * 3)
+            return
         self.tab.scroll_by(-dy * 3)
 
     # -- drawing ---------------------------------------------------------------
     def draw_icon(self, screen, name, x, y, size=14):
         color = (55, 118, 171) if name.endswith(".py") else (66, 165, 245) if name.endswith(".md") \
-            else (150, 150, 150)
+            else (203, 203, 65) if name.endswith(".txt") else (150, 150, 150)
         pygame.draw.rect(screen, color, (x, y, size, size), border_radius=3)
         if name.endswith(".py"):
             pygame.draw.rect(screen, (255, 212, 59), (x + size // 2, y + size // 2, size // 2, size // 2),
                              border_radius=2)
+
+    def text_at(self, screen, font, text, color, x, y, clip_w=None):
+        s_ = font.render(text, True, color)
+        if clip_w is not None and s_.get_width() > clip_w:
+            s_ = font.render(fit_text(font, text, clip_w), True, color)
+        screen.blit(s_, (x, y))
+        return s_.get_width()
+
+    def wavy(self, screen, color, x1, x2, y):
+        pts, x, up = [], x1, 0
+        while x < x2:
+            pts.append((x, y + (2 if up else 0)))
+            x += 3
+            up ^= 1
+        pts.append((x2, y))
+        if len(pts) > 1:
+            pygame.draw.lines(screen, color, False, pts)
+
+    def match_bracket(self, tb):
+        """((line, col), (line, col)) of the pair under the caret, or None."""
+        line, col = tb.caret
+        if tb.kind != "py" or line >= len(tb.buf):
+            return None
+        text = tb.text(line)
+        pairs = {"(": ")", "[": "]", "{": "}"}
+        closers = {v: k for k, v in pairs.items()}
+        for c in (col, col - 1):
+            if 0 <= c < len(text) and text[c] in pairs:
+                depth, i, j = 0, line, c
+                while i < len(tb.buf) and i < line + 300:
+                    t = tb.text(i)
+                    while j < len(t):
+                        if t[j] == text[c]:
+                            depth += 1
+                        elif t[j] == pairs[text[c]]:
+                            depth -= 1
+                            if depth == 0:
+                                return (line, c), (i, j)
+                        j += 1
+                    i, j = i + 1, 0
+            if 0 <= c < len(text) and text[c] in closers:
+                depth, i, j = 0, line, c
+                while i >= 0 and i > line - 300:
+                    t = tb.text(i)
+                    j = min(j, len(t) - 1) if i != line else j
+                    while j >= 0:
+                        if t[j] == text[c]:
+                            depth += 1
+                        elif t[j] == closers[text[c]]:
+                            depth -= 1
+                            if depth == 0:
+                                return (i, j), (line, c)
+                        j -= 1
+                    i -= 1
+                    j = 10 ** 6
+        return None
 
     def draw(self, screen):
         w, h = screen.get_size()
@@ -4339,8 +5850,10 @@ class FakeEditor:
         tb = self.tab
         self._w, self._h = w, h
         lay = self.layout(w, h)
+        R = self.rects = {}
+        self.side_hits = []
         screen.fill(VS_EDITOR)
-        # --- caption follows the active file, like the real window title
+        errs, warns = self.problem_counts()
         cap = f"{'● ' if tb.dirty else ''}{tb.name} - project - Visual Studio Code"
         if cap != self.caption:
             self.caption = cap
@@ -4356,9 +5869,18 @@ class FakeEditor:
             t_ = ui.render(name, True, VS_TEXT)
             screen.blit(t_, t_.get_rect(center=r_.center))
         menus_end = self.menu_rects()[-1].right
-        title = fit_text(ui, cap, max(60, w - menus_end - 130))
-        t_ = ui.render(title, True, (190, 190, 190))
-        screen.blit(t_, t_.get_rect(center=(menus_end + (w - menus_end - 100) // 2, self.TITLE_H // 2)))
+        avail = w - menus_end - 130
+        if avail > 120:
+            pw = min(avail, 360)
+            pill = pygame.Rect(menus_end + (w - menus_end - 100 - pw) // 2, 5, pw, self.TITLE_H - 10)
+            R["pill"] = pill
+            hot = self.hover and pill.collidepoint(self.hover)
+            pygame.draw.rect(screen, (70, 70, 70) if hot else (49, 49, 49), pill, border_radius=6)
+            pygame.draw.rect(screen, (90, 90, 90), pill, 1, border_radius=6)
+            t_ = ui.render(fit_text(ui, "project", pw - 30), True, (190, 190, 190))
+            screen.blit(t_, t_.get_rect(center=pill.center))
+            pygame.draw.circle(screen, (170, 170, 170), (pill.x + 12, pill.centery - 1), 4, 1)
+            pygame.draw.line(screen, (170, 170, 170), (pill.x + 15, pill.centery + 2), (pill.x + 18, pill.centery + 5))
         for k, glyph in enumerate(("-", "o", "x")):
             cx = w - 100 + k * 34 + 17
             col = (200, 200, 200)
@@ -4372,42 +5894,149 @@ class FakeEditor:
 
         # --- activity bar
         pygame.draw.rect(screen, VS_ACTIVITY, (0, self.TITLE_H, self.ACTIVITY_W, h - self.TITLE_H))
-        icon_col = (255, 255, 255) if self.sidebar else (133, 133, 133)
-        iy = self.TITLE_H + 14
-        pygame.draw.rect(screen, icon_col, (14, iy, 12, 16), 2)                 # explorer: files
-        pygame.draw.rect(screen, icon_col, (19, iy + 5, 12, 16), 2)
-        if self.sidebar:
-            pygame.draw.rect(screen, (255, 255, 255), (0, self.TITLE_H + 6, 2, 36))
-        for k in range(1, 5):                                                    # other icons (inert)
-            cy = self.TITLE_H + 14 + k * 48
-            col = (133, 133, 133)
-            if k == 1:
-                pygame.draw.circle(screen, col, (20, cy + 6), 7, 2)
-                pygame.draw.line(screen, col, (25, cy + 11), (31, cy + 18), 2)
+        for k, r_ in enumerate(self.activity_rects()):
+            on = self.sidebar and self.view == self.VIEWS[k]
+            col = (255, 255, 255) if on else (133, 133, 133)
+            if self.hover and r_.collidepoint(self.hover):
+                col = (255, 255, 255)
+            if on:
+                pygame.draw.rect(screen, (255, 255, 255), (0, r_.y + 6, 2, 36))
+            cx, cy = 22, r_.y + 24
+            if k == 0:
+                pygame.draw.rect(screen, col, (cx - 8, cy - 9, 12, 16), 2)
+                pygame.draw.rect(screen, col, (cx - 3, cy - 4, 12, 16), 2)
+            elif k == 1:
+                pygame.draw.circle(screen, col, (cx - 2, cy - 2), 7, 2)
+                pygame.draw.line(screen, col, (cx + 3, cy + 3), (cx + 9, cy + 9), 2)
             elif k == 2:
-                pygame.draw.circle(screen, col, (17, cy + 3), 3, 2)
-                pygame.draw.circle(screen, col, (17, cy + 17), 3, 2)
-                pygame.draw.circle(screen, col, (28, cy + 8), 3, 2)
-                pygame.draw.line(screen, col, (17, cy + 6), (17, cy + 14), 2)
+                pygame.draw.circle(screen, col, (cx - 5, cy - 8), 3, 2)
+                pygame.draw.circle(screen, col, (cx - 5, cy + 8), 3, 2)
+                pygame.draw.circle(screen, col, (cx + 6, cy - 2), 3, 2)
+                pygame.draw.line(screen, col, (cx - 5, cy - 5), (cx - 5, cy + 5), 2)
+                pygame.draw.line(screen, col, (cx - 5, cy + 2), (cx + 4, cy - 1), 2)
+                if self.git:
+                    badge = ui.render(str(len(self.git)), True, (255, 255, 255))
+                    pygame.draw.circle(screen, (0, 122, 204), (cx + 10, cy + 10), 8)
+                    screen.blit(badge, badge.get_rect(center=(cx + 10, cy + 10)))
             elif k == 3:
-                pygame.draw.polygon(screen, col, [(15, cy), (15, cy + 18), (29, cy + 9)], 2)
+                pygame.draw.polygon(screen, col, [(cx - 6, cy - 9), (cx - 6, cy + 9), (cx + 8, cy)], 2)
+                pygame.draw.circle(screen, (200, 80, 60) if self.running else col, (cx + 8, cy + 9), 4)
             else:
-                for dx, dy in ((0, 0), (9, 0), (0, 9), (9, 9)):
-                    pygame.draw.rect(screen, col, (15 + dx, cy + dy, 8, 8), 2)
+                for dx, dy in ((-8, -8), (1, -8), (-8, 1), (1, -14 + 15)):
+                    pygame.draw.rect(screen, col, (cx + dx, cy + dy, 8, 8), 2)
 
-        # --- explorer
+        # --- side bar
+        ex = lay["ex"]
         if self.sidebar:
-            sx = self.ACTIVITY_W
-            pygame.draw.rect(screen, VS_SIDE, (sx, self.TITLE_H, lay["side"], h - self.TITLE_H))
-            screen.blit(self.small.render("EXPLORER", True, (187, 187, 187)), (sx + 20, self.TITLE_H + 10))
-            screen.blit(self.small.render("...", True, (187, 187, 187)), (sx + lay["side"] - 24, self.TITLE_H + 8))
-            pygame.draw.rect(screen, (37, 37, 38), (sx, self.TITLE_H + 30, lay["side"], 24))
+            self.draw_sidebar(screen, w, h, lay)
+
+        # --- tab bar + breadcrumbs
+        pygame.draw.rect(screen, VS_SIDE, (ex, self.TITLE_H, w - ex, self.TAB_H))
+        for i, r_ in enumerate(self.tab_rects(w)):
+            active = i == self.active
+            pygame.draw.rect(screen, VS_EDITOR if active else VS_TAB_IDLE, r_)
+            pygame.draw.line(screen, VS_BORDER, (r_.right - 1, r_.y), (r_.right - 1, r_.bottom))
+            if active:
+                pygame.draw.rect(screen, (0, 122, 204), (r_.x, r_.y, r_.w - 1, 2))
+            tab = self.tabs[i]
+            self.draw_icon(screen, tab.name, r_.x + 10, r_.y + 10, 13)
+            status = self.git.get(tab.name)
+            label = fit_text(ui, tab.name, r_.w - 62)
+            col = (255, 255, 255) if active else (150, 150, 150)
+            if status and not active:
+                col = GIT_COLORS[status]
+            elif status:
+                col = GIT_COLORS[status]
+            screen.blit(ui.render(label, True, col), (r_.x + 30, r_.y + 9))
+            cx, cy = r_.right - 15, r_.centery
+            hovering = self.hover and pygame.Rect(r_.right - 24, r_.y + 8, 18, 18).collidepoint(self.hover)
+            if tab.dirty and not hovering:
+                pygame.draw.circle(screen, (220, 220, 220), (cx, cy), 4)
+            elif active or hovering or tab.dirty:
+                col = (220, 220, 220)
+                pygame.draw.line(screen, col, (cx - 4, cy - 4), (cx + 4, cy + 4))
+                pygame.draw.line(screen, col, (cx - 4, cy + 4), (cx + 4, cy - 4))
+        by = self.TITLE_H + self.TAB_H
+        pygame.draw.rect(screen, VS_EDITOR, (ex, by, w - ex, self.CRUMB_H))
+        parts = ["project"] + ([tb.folder] if tb.folder else []) + [tb.name]
+        sym = tb.symbol_at(tb.caret[0]) if tb.kind == "py" else ""
+        if sym:
+            parts.append(sym)
+        cx_ = ex + 14
+        for k, part in enumerate(parts):
+            cx_ += self.text_at(screen, self.small, part, (200, 200, 200) if k == len(parts) - 1 else (160, 160, 160),
+                                cx_, by + 4)
+            if k < len(parts) - 1:
+                cx_ += self.text_at(screen, self.small, "  >  ", (110, 110, 110), cx_, by + 4)
+
+        # --- editor
+        if tb.kind == "diff":
+            self.draw_diff(screen, w, h, lay)
+        else:
+            self.draw_text(screen, w, h, lay)
+
+        # --- panel, status bar, find widget
+        if lay["ph"]:
+            self.draw_panel(screen, w, h, lay)
+        self.draw_status(screen, w, h, errs, warns)
+        if self.find and tb.kind != "diff":
+            self.draw_find(screen, w, h, lay)
+        self.draw_tooltip(screen, w, h, lay)
+        self.draw_notes(screen, w, h)
+
+        # --- menus and palettes on top of everything
+        drop, items = self.dropdown_rect(w)
+        if drop:
+            self.draw_menu_box(screen, drop, items)
+            srect, subs = self.submenu_rect(w)
+            if srect:
+                self.draw_menu_box(screen, srect, subs)
+        if self.ctx:
+            c = self.ctx
+            self.draw_menu_box(screen, self.ctx_rect(), [(a, "", b) for a, b in c["items"]])
+        if self.pal is not None:
+            self.draw_palette(screen, w, h)
+
+    def draw_menu_box(self, screen, box, items):
+        ui = self.ui
+        pygame.draw.rect(screen, (37, 37, 38), box)
+        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        for k, item in enumerate(items):
+            label, shortcut, cmd = item[0], item[1], item[2]
+            row = pygame.Rect(box.x + 2, box.y + 4 + k * 24, box.w - 4, 24)
+            if not label:
+                pygame.draw.line(screen, (69, 69, 69), (row.x + 6, row.centery), (row.right - 6, row.centery))
+                continue
+            sub = len(item) > 3
+            if self.hover and row.collidepoint(self.hover):
+                pygame.draw.rect(screen, (4, 57, 94), row)
+            col = VS_TEXT if (cmd or sub) else (110, 110, 110)
+            screen.blit(ui.render(label, True, col), (row.x + 22, row.y + 4))
+            if sub:
+                pygame.draw.polygon(screen, col, [(row.right - 14, row.centery - 4), (row.right - 14, row.centery + 4),
+                                                  (row.right - 9, row.centery)])
+            else:
+                sc = ui.render(shortcut, True, (150, 150, 150) if cmd else (95, 95, 95))
+                screen.blit(sc, (row.right - sc.get_width() - 14, row.y + 4))
+
+    def draw_sidebar(self, screen, w, h, lay):
+        ui, small = self.ui, self.small
+        sx, side = self.ACTIVITY_W, lay["side"]
+        pygame.draw.rect(screen, VS_SIDE, (sx, self.TITLE_H, side, h - self.TITLE_H))
+        title = {"explorer": "EXPLORER", "search": "SEARCH", "git": "SOURCE CONTROL",
+                 "run": "RUN AND DEBUG", "ext": "EXTENSIONS"}[self.view]
+        screen.blit(small.render(title, True, (187, 187, 187)), (sx + 20, self.TITLE_H + 10))
+        screen.blit(small.render("...", True, (187, 187, 187)), (sx + side - 24, self.TITLE_H + 8))
+        hv = self.hover
+        top = self.TITLE_H + 34
+        if self.view == "explorer":
+            pygame.draw.rect(screen, (37, 37, 38), (sx, self.TITLE_H + 30, side, 24))
             screen.blit(self.ui_bold.render("v  PROJECT", True, (204, 204, 204)), (sx + 6, self.TITLE_H + 35))
             for r_, name, kind, folder in self.sidebar_rows(w):
-                active = kind == "file" and name == tb.name
+                active = kind == "file" and name == self.tab.name
                 if active:
                     pygame.draw.rect(screen, VS_LIST_SEL, r_)
-                elif self.hover and r_.collidepoint(self.hover):
+                elif hv and r_.collidepoint(hv):
                     pygame.draw.rect(screen, (42, 45, 46), r_)
                 indent = 22 if kind == "file" and folder else 8
                 if kind == "dir":
@@ -4419,71 +6048,236 @@ class FakeEditor:
                     screen.blit(ui.render(name, True, VS_TEXT), (r_.x + 22, r_.y + 3))
                 else:
                     self.draw_icon(screen, name, r_.x + indent + 4, r_.y + 4, 13)
-                    screen.blit(ui.render(name, True, VS_TEXT), (r_.x + indent + 24, r_.y + 3))
-            pygame.draw.line(screen, VS_BORDER, (sx + lay["side"] - 1, self.TITLE_H),
-                             (sx + lay["side"] - 1, h - self.STATUS_H))
+                    st = self.git.get(name)
+                    col = GIT_COLORS[st] if st else VS_TEXT
+                    self.text_at(screen, ui, name, col, r_.x + indent + 24, r_.y + 3, r_.w - indent - 52)
+                    if st:
+                        s_ = ui.render(st, True, col)
+                        screen.blit(s_, (r_.right - 18, r_.y + 3))
+            rows = self.sidebar_rows(w)
+            yy = rows[-1][0].bottom + 8 if rows else top + 40
+            for label in ("OUTLINE", "TIMELINE"):
+                if yy + 22 < h - self.STATUS_H:
+                    pygame.draw.line(screen, VS_BORDER, (sx, yy), (sx + side, yy))
+                    screen.blit(self.ui_bold.render(">  " + label, True, (190, 190, 190)), (sx + 6, yy + 4))
+                    yy += 24
+        elif self.view == "search":
+            box = pygame.Rect(sx + 10, top + 8, side - 20, 24)
+            self.input_box(screen, box, self.search_q, "Search", self.side_focus == "search")
+            self.side_hits.append((box, ("focus", "search")))
+            y = box.bottom + 14
+            results = self.search_results()
+            if self.search_q.strip() and not results:
+                screen.blit(small.render("No results found.", True, (170, 170, 170)), (sx + 12, y))
+            total = sum(len(hh) for _, _, hh in results)
+            if results:
+                screen.blit(small.render(f"{total} results in {len(results)} files", True, (170, 170, 170)),
+                            (sx + 12, y))
+                y += 20
+            for name, folder, hits in results:
+                if y > h - self.STATUS_H - 24:
+                    break
+                row = pygame.Rect(sx, y, side, 22)
+                self.draw_icon(screen, name, sx + 10, y + 4, 12)
+                self.text_at(screen, ui, name, VS_TEXT, sx + 28, y + 3, side - 70)
+                screen.blit(small.render(str(len(hits)), True, (200, 200, 200)), (row.right - 24, y + 4))
+                y += 22
+                for line, text in hits:
+                    if y > h - self.STATUS_H - 24:
+                        break
+                    row = pygame.Rect(sx, y, side, 20)
+                    if hv and row.collidepoint(hv):
+                        pygame.draw.rect(screen, (42, 45, 46), row)
+                    self.text_at(screen, small, text, (190, 190, 190), sx + 28, y + 3, side - 40)
+                    self.side_hits.append((row, ("open", name, folder, line)))
+                    y += 20
+        elif self.view == "git":
+            box = pygame.Rect(sx + 10, top + 8, side - 20, 24)
+            self.input_box(screen, box, self.commit_msg, "Message (Ctrl+Enter to commit)",
+                           self.side_focus == "commit")
+            self.side_hits.append((box, ("focus", "commit")))
+            btn = pygame.Rect(sx + 10, box.bottom + 6, side - 20, 26)
+            pygame.draw.rect(screen, (14, 99, 156) if not (hv and btn.collidepoint(hv)) else (17, 119, 187),
+                             btn, border_radius=3)
+            t_ = ui.render("Commit", True, (255, 255, 255))
+            screen.blit(t_, t_.get_rect(center=btn.center))
+            self.side_hits.append((btn, ("commit",)))
+            y = btn.bottom + 12
+            for title_, names in (("Staged Changes", [n for n in self.git if n in self.staged]),
+                                  ("Changes", [n for n in self.git if n not in self.staged])):
+                if not names:
+                    continue
+                pygame.draw.rect(screen, (37, 37, 38), (sx, y, side, 22))
+                screen.blit(self.ui_bold.render("v  " + title_, True, (204, 204, 204)), (sx + 6, y + 4))
+                screen.blit(small.render(str(len(names)), True, (230, 230, 230)), (sx + side - 22, y + 5))
+                y += 24
+                for n in names:
+                    row = pygame.Rect(sx, y, side, 22)
+                    if hv and row.collidepoint(hv):
+                        pygame.draw.rect(screen, (42, 45, 46), row)
+                    st = self.git[n]
+                    self.draw_icon(screen, n, sx + 12, y + 4, 12)
+                    self.text_at(screen, ui, n, VS_TEXT, sx + 30, y + 3, side - 90)
+                    sg = pygame.Rect(row.right - 44, y + 2, 18, 18)
+                    if hv and row.collidepoint(hv):
+                        t2 = ui.render("-" if n in self.staged else "+", True, (220, 220, 220))
+                        screen.blit(t2, t2.get_rect(center=sg.center))
+                    screen.blit(ui.render(st, True, GIT_COLORS[st]), (row.right - 18, y + 3))
+                    self.side_hits.append((sg, ("stage", n)))
+                    self.side_hits.append((row, ("diff", n)))
+                    y += 22
+                y += 4
+            if not self.git:
+                screen.blit(small.render("No changes detected.", True, (170, 170, 170)), (sx + 12, y))
+        elif self.view == "run":
+            btn = pygame.Rect(sx + 10, top + 12, side - 20, 28)
+            pygame.draw.rect(screen, (14, 99, 156), btn, border_radius=3)
+            t_ = ui.render("Run and Debug", True, (255, 255, 255))
+            screen.blit(t_, t_.get_rect(center=btn.center))
+            self.side_hits.append((btn, ("run",)))
+            y = btn.bottom + 14
+            if self.running:
+                for title_, rows_ in (("VARIABLES", ("Locals", "  self = <Game object>", "  frame = 214", "  score = 1200")),
+                                      ("CALL STACK", ("MainThread  RUNNING", "  main  main.py:47", "  <module>  main.py:92"))):
+                    screen.blit(self.ui_bold.render("v  " + title_, True, (204, 204, 204)), (sx + 6, y))
+                    y += 20
+                    for r_ in rows_:
+                        self.text_at(screen, small, r_, (190, 190, 190), sx + 16, y, side - 24)
+                        y += 17
+                    y += 8
+            else:
+                for line in ("To customize Run and", "Debug create a launch.json", "file.", "",
+                             "Press F5 to run the", "active Python file."):
+                    screen.blit(small.render(line, True, (170, 170, 170)), (sx + 14, y))
+                    y += 16
+        else:
+            box = pygame.Rect(sx + 10, top + 8, side - 20, 24)
+            self.input_box(screen, box, "", "Search Extensions in Marketplace", False)
+            y = box.bottom + 12
+            screen.blit(self.ui_bold.render("v  INSTALLED", True, (204, 204, 204)), (sx + 6, y))
+            y += 24
+            for name, pub, desc, _ in self.EXTENSIONS:
+                if y > h - self.STATUS_H - 50:
+                    break
+                row = pygame.Rect(sx, y, side, 52)
+                if hv and row.collidepoint(hv):
+                    pygame.draw.rect(screen, (42, 45, 46), row)
+                pygame.draw.rect(screen, (60, 100, 150), (sx + 10, y + 6, 36, 36), border_radius=5)
+                self.text_at(screen, self.ui_bold, name, (230, 230, 230), sx + 54, y + 5, side - 62)
+                self.text_at(screen, small, desc, (160, 160, 160), sx + 54, y + 22, side - 62)
+                self.text_at(screen, small, pub, (140, 140, 140), sx + 54, y + 36, side - 120)
+                if name in self.exts:
+                    screen.blit(small.render("Installed", True, (115, 201, 145)), (row.right - 56, y + 36))
+                else:
+                    b = pygame.Rect(row.right - 54, y + 33, 46, 16)
+                    pygame.draw.rect(screen, (14, 99, 156), b, border_radius=3)
+                    t_ = small.render("Install", True, (255, 255, 255))
+                    screen.blit(t_, t_.get_rect(center=b.center))
+                    self.side_hits.append((b, ("install", name)))
+                y += 54
+        pygame.draw.line(screen, VS_BORDER, (sx + side - 1, self.TITLE_H), (sx + side - 1, h - self.STATUS_H))
 
-        # --- tab bar + breadcrumbs
+    def input_box(self, screen, box, text, placeholder, focused):
+        pygame.draw.rect(screen, (60, 60, 60), box, border_radius=2)
+        pygame.draw.rect(screen, (0, 127, 212) if focused else (60, 60, 60), box, 1, border_radius=2)
+        shown = text or placeholder
+        col = (220, 220, 220) if text else (130, 130, 130)
+        s_ = self.ui.render(fit_text(self.ui, shown, box.w - 12), True, col)
+        screen.blit(s_, (box.x + 6, box.y + 5))
+        if focused and (self.t // 500) % 2 == 0:
+            cx = box.x + 6 + (self.ui.size(text)[0] if text else 0)
+            pygame.draw.rect(screen, (220, 220, 220), (min(cx, box.right - 6), box.y + 5, 1, 14))
+
+    def draw_diff(self, screen, w, h, lay):
+        tb, font = self.tab, self.font
         ex = lay["ex"]
-        pygame.draw.rect(screen, VS_SIDE, (ex, self.TITLE_H, w - ex, self.TAB_H))
-        for i, r_ in enumerate(self.tab_rects(w)):
-            active = i == self.active
-            pygame.draw.rect(screen, VS_EDITOR if active else VS_TAB_IDLE, r_)
-            pygame.draw.line(screen, VS_BORDER, (r_.right - 1, r_.y), (r_.right - 1, r_.bottom))
-            if active:
-                pygame.draw.rect(screen, (0, 122, 204), (r_.x, r_.y, r_.w - 1, 2))
-            tab = self.tabs[i]
-            self.draw_icon(screen, tab.name, r_.x + 10, r_.y + 10, 13)
-            label = fit_text(ui, tab.name, r_.w - 62)
-            screen.blit(ui.render(label, True, (255, 255, 255) if active else (150, 150, 150)),
-                        (r_.x + 30, r_.y + 9))
-            cx, cy = r_.right - 15, r_.centery
-            hovering = self.hover and pygame.Rect(r_.right - 24, r_.y + 8, 18, 18).collidepoint(self.hover)
-            if tab.dirty and not hovering:
-                pygame.draw.circle(screen, (220, 220, 220), (cx, cy), 4)
-            elif active or hovering or tab.dirty:
-                col = (220, 220, 220)
-                pygame.draw.line(screen, col, (cx - 4, cy - 4), (cx + 4, cy + 4))
-                pygame.draw.line(screen, col, (cx - 4, cy + 4), (cx + 4, cy - 4))
-        by = self.TITLE_H + self.TAB_H
-        pygame.draw.rect(screen, VS_EDITOR, (ex, by, w - ex, self.CRUMB_H))
-        crumb = f"{tb.folder} > {tb.name}" if tb.folder else tb.name
-        screen.blit(self.small.render(crumb.replace(">", ">"), True, (160, 160, 160)), (ex + 14, by + 4))
-
-        # --- editor text
-        lines_x = ex + self.GUTTER
-        rows = lay["eh"] // (font.get_linesize() + 2)
         lh = font.get_linesize() + 2
+        rows = max(1, lay["eh"] // lh)
+        tb.layout.update({"rows": rows, "lh": lh, "y0": lay["top"] + 4, "y1": lay["top"] + lay["eh"],
+                          "x0": ex + 40, "top": tb.dtop, "rows_map": []})
+        half = (lay["ew"]) // 2
+        screen.set_clip(pygame.Rect(ex, lay["top"], lay["ew"], lay["eh"]))
+        pygame.draw.line(screen, (60, 60, 60), (ex + half, lay["top"]), (ex + half, lay["top"] + lay["eh"]))
+        y = lay["top"] + 4
+        for kind, ln, lt, rn, rt in tb.diff[tb.dtop:tb.dtop + rows + 1]:
+            if kind in ("chg", "del"):
+                pygame.draw.rect(screen, (74, 30, 30), (ex, y - 1, half, lh))
+            if kind in ("chg", "add"):
+                pygame.draw.rect(screen, (30, 68, 30), (ex + half + 1, y - 1, half, lh))
+            for off, no, text, tcol in ((0, ln, lt, (230, 160, 160)), (half + 1, rn, rt, (160, 230, 160))):
+                if no is not None:
+                    screen.blit(self.small.render(str(no), True, (110, 110, 110)), (ex + off + 8, y + 2))
+                if text:
+                    col = tcol if kind != "same" else (200, 200, 200)
+                    self.text_at(screen, font, text, col, ex + off + 40, y, half - 48)
+            y += lh
+        screen.set_clip(None)
+        self.draw_scroll(screen, w, lay, tb.dtop, rows, len(tb.diff))
+
+    def draw_scroll(self, screen, w, lay, top, rows, total):
+        thumb_h = max(24, int(lay["eh"] * min(1.0, rows / max(1, total))))
+        thumb_y = lay["top"] + int((lay["eh"] - thumb_h) * (top / max(1, total - rows)) if total > rows else 0)
+        pygame.draw.rect(screen, (78, 78, 78), (w - self.SCROLL_W, thumb_y, self.SCROLL_W - 1, thumb_h))
+
+    def draw_text(self, screen, w, h, lay):
+        tb, font, ui = self.tab, self.font, self.ui
+        ex = lay["ex"]
+        lines_x = ex + self.GUTTER
+        lh = font.get_linesize() + 2
+        rows = lay["eh"] // lh
         y0 = lay["top"] + 4
-        tb.layout.update({"rows": rows, "lh": lh, "x0": lines_x + 6, "y0": y0,
-                          "y1": lay["top"] + lay["eh"]})
         if tb.top is None:
+            tb.layout["rows"] = rows
             tb.fill_to(rows - 3)                 # a tall window starts full of "written" code
             tb.top = max(0, tb.caret[0] - rows + 3)
         tb.top = max(0, min(tb.top, max(0, len(tb.buf) - 1)))
         top = tb.top
-        tb.layout["top"] = top
-        clip = pygame.Rect(lines_x, lay["top"], lay["ew"] - self.GUTTER, lay["eh"])
+        vis = tb.visible_from(top, rows + 1)
+        tb.layout.update({"rows": rows, "lh": lh, "x0": lines_x + 6, "y0": y0,
+                          "y1": lay["top"] + lay["eh"], "top": top, "rows_map": vis})
         sel = tb.sel_range()
+        probs = {p[0]: p for p in tb.problems()}
+        unused = tb.unused_imports()
+        bracket = self.match_bracket(tb)
+        folds_rects = self.rects["folds"] = []
         cursor_pos = None
-        screen.set_clip(pygame.Rect(ex, lay["top"], lay["ew"] + 0, lay["eh"]))
-        y = y0
+        screen.set_clip(pygame.Rect(ex, lay["top"], lay["ew"], lay["eh"]))
         indent_w = font.size("    ")[0]
-        for i in range(top, min(top + rows + 1, len(tb.buf))):
+        matches = self.find_matches() if self.find else []
+        cur_match = matches[self.find["idx"] % len(matches)] if matches else None
+        by_line = {}
+        for m_ in matches:
+            by_line.setdefault(m_[0], []).append(m_)
+        hv = self.hover
+        gutter_hot = bool(hv and ex <= hv[0] < lines_x and lay["top"] <= hv[1] < lay["top"] + lay["eh"])
+        y = y0
+        for i in vis:
             text = tb.text(i)
-            if i == tb.caret[0]:
+            if i == tb.caret[0] and not sel:
                 pygame.draw.rect(screen, VS_LINE_HL, (ex, y - 1, lay["ew"], lh))
                 pygame.draw.rect(screen, (58, 58, 58), (ex, y - 1, lay["ew"], lh), 1)
             num_col = (200, 200, 200) if i == tb.caret[0] else (110, 110, 110)
             num = font.render(str(i + 1), True, num_col)
-            screen.blit(num, (ex + self.GUTTER - 14 - num.get_width(), y))
-            # indent guides
-            lead = len(text) - len(text.lstrip(" "))
-            if not text.strip():                       # blank line: guides from the neighbours
-                lead = 0
+            screen.blit(num, (ex + self.GUTTER - 20 - num.get_width(), y))
+            end = tb.fold_end(i)
+            if end and (gutter_hot or i in tb.folds):
+                cx, cy = ex + self.GUTTER - 10, y + lh // 2 - 1
+                pts = [(cx - 3, cy - 4), (cx - 3, cy + 4), (cx + 2, cy)] if i in tb.folds else \
+                      [(cx - 4, cy - 2), (cx + 4, cy - 2), (cx, cy + 3)]
+                pygame.draw.polygon(screen, (200, 200, 200), pts)
+            if end:
+                folds_rects.append((pygame.Rect(ex + self.GUTTER - 18, y - 1, 16, lh), i))
+            lead = 0 if not text.strip() else len(text) - len(text.lstrip(" "))
             for g in range(1, lead // 4 + (1 if lead % 4 == 0 and lead else 0)):
                 gx = lines_x + 6 + g * indent_w - 1
                 pygame.draw.line(screen, (64, 64, 64), (gx, y - 1), (gx, y + lh - 2))
+            for (_, c1, n_) in by_line.get(i, ()):
+                x1 = lines_x + 6 + font.size(text[:c1])[0]
+                x2 = lines_x + 6 + font.size(text[:c1 + n_])[0]
+                is_cur = cur_match is not None and (i, c1) == (cur_match[0], cur_match[1])
+                pygame.draw.rect(screen, (81, 92, 106) if not is_cur else (166, 107, 44), (x1, y - 1, x2 - x1, lh))
+                if is_cur:
+                    pygame.draw.rect(screen, (234, 92, 0), (x1, y - 1, x2 - x1, lh), 1)
             if sel and sel[0][0] <= i <= sel[1][0]:
                 c1 = min(sel[0][1], len(text)) if i == sel[0][0] else 0
                 c2 = min(sel[1][1], len(text)) if i == sel[1][0] else len(text)
@@ -4493,126 +6287,371 @@ class FakeEditor:
                     x2 += 6
                 if x2 > x1:
                     pygame.draw.rect(screen, (38, 79, 120), (x1, y - 1, x2 - x1, lh))
+            if bracket:
+                for (bl, bc) in bracket:
+                    if bl == i:
+                        bx = lines_x + 6 + font.size(text[:bc])[0]
+                        pygame.draw.rect(screen, (100, 100, 100), (bx, y - 1, font.size("(")[0], lh), 1)
             x = lines_x + 6
+            dim = i in unused
             for part, color in tb.tokens(i):
                 if part:
+                    if dim:
+                        color = (color[0] // 2 + 40, color[1] // 2 + 40, color[2] // 2 + 40)
                     surf = tb.cache.get((part, color))
                     if surf is None:
                         surf = font.render(part, True, color)
-                        if len(tb.cache) < 2000:
+                        if len(tb.cache) < 2500:
                             tb.cache[(part, color)] = surf
                     screen.blit(surf, (x, y))
                     x += surf.get_width()
+            p = probs.get(i)
+            if p:
+                col = VS_ERROR if p[1] == "error" else VS_WARN
+                x1 = lines_x + 6 + font.size(text[:min(p[3], len(text))])[0]
+                x2 = lines_x + 6 + font.size(text)[0] if p[1] == "error" else \
+                    lines_x + 6 + font.size(text[:min(p[3] + 8, len(text))])[0]
+                self.wavy(screen, col, x1, max(x1 + 6, x2), y + lh - 4)
+            elif dim:
+                x2 = lines_x + 6 + font.size(text)[0]
+                self.wavy(screen, (150, 150, 150), lines_x + 6, x2, y + lh - 4)
+            if i in tb.folds and end:
+                label = ui.render(f" ... {end - i} lines ", True, (150, 150, 150))
+                pygame.draw.rect(screen, (60, 60, 60), (x + 6, y + 1, label.get_width(), lh - 4), border_radius=3)
+                screen.blit(label, (x + 6, y + 1))
             if i == tb.caret[0]:
                 cursor_pos = (lines_x + 6 + font.size(text[:tb.caret[1]])[0], y)
             y += lh
         screen.set_clip(None)
-
-        # blinking caret
-        if cursor_pos and (self.t // 500) % 2 == 0:
+        self.rects["cursor"] = cursor_pos
+        if cursor_pos and (self.t // 500) % 2 == 0 and not self.term_focus and not self.side_focus \
+                and self.pal is None and not (self.find and self.find['field']):
             pygame.draw.rect(screen, (174, 175, 173), (cursor_pos[0] + 1, cursor_pos[1], 2, lh - 3))
-
-        # IntelliSense popup
         pop = tb.popup if self.typing else None
         if pop and cursor_pos:
-            items = pop["items"]
-            width = max(150, max(ui.size(it)[0] for it in items) + 40)
-            box = pygame.Rect(cursor_pos[0] - ui.size(pop["prefix"])[0] * 0 - 2, cursor_pos[1] + lh, width, 22 * len(items) + 4)
-            box.x = min(box.x, w - box.w - 4)
+            self.draw_popup(screen, w, cursor_pos, lh, pop)
+        self.draw_minimap(screen, w, lay, tb, top, rows, probs)
+        self.draw_scroll(screen, w, lay, top, rows, len(tb.buf))
+
+    def draw_popup(self, screen, w, cursor_pos, lh, pop):
+        ui = self.ui
+        items = pop["items"]
+        kinds = pop.get("kinds") or ["variable"] * len(items)
+        width = max(190, max(ui.size(it)[0] for it in items) + 100)
+        box = pygame.Rect(cursor_pos[0] - 2, cursor_pos[1] + lh, width, 22 * len(items) + 4)
+        box.x = min(box.x, w - box.w - 4)
+        if box.bottom > self._h - 30:
+            box.y = cursor_pos[1] - box.h
+        pygame.draw.rect(screen, (37, 37, 38), box)
+        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        colors = {"function": (178, 129, 214), "class": (238, 156, 61), "keyword": (197, 134, 192),
+                  "field": (117, 190, 255), "variable": (117, 190, 255)}
+        for k, it in enumerate(items):
+            row = pygame.Rect(box.x + 2, box.y + 2 + k * 22, box.w - 4, 22)
+            if k == pop["idx"]:
+                pygame.draw.rect(screen, (4, 57, 94), row)
+            kind = kinds[k]
+            pygame.draw.rect(screen, colors.get(kind, (117, 190, 255)), (row.x + 6, row.y + 6, 10, 10), 1)
+            pre = ui.render(it[:len(pop["prefix"])], True, (24, 163, 255))
+            rest = ui.render(it[len(pop["prefix"]):], True, VS_TEXT)
+            screen.blit(pre, (row.x + 24, row.y + 3))
+            screen.blit(rest, (row.x + 24 + pre.get_width(), row.y + 3))
+            kt = self.small.render(kind, True, (130, 130, 130))
+            screen.blit(kt, (row.right - kt.get_width() - 8, row.y + 4))
+
+    def draw_minimap(self, screen, w, lay, tb, top, rows, probs):
+        if not lay["mm"]:
+            return
+        mm_x = w - lay["mm"] - self.SCROLL_W
+        pygame.draw.rect(screen, VS_EDITOR, (mm_x, lay["top"], lay["mm"] + self.SCROLL_W, lay["eh"]))
+        total = len(tb.buf)
+        per = 3
+        fit = lay["eh"] // per
+        start = 0 if total <= fit else max(0, min(total - fit, int(top / max(1, total - rows) * (total - fit))))
+        for k in range(start, min(total, start + fit)):
+            yy = lay["top"] + (k - start) * per
+            xx = mm_x + 4
+            for part, color in tb.tokens(k)[:14]:
+                if part.strip():
+                    pygame.draw.rect(screen, (color[0] * 3 // 5 + 20, color[1] * 3 // 5 + 20,
+                                              color[2] * 3 // 5 + 20),
+                                     (xx, yy, max(1, min(len(part), lay["mm"] - 4 - (xx - mm_x - 4))), 2))
+                xx += len(part)
+                if xx - mm_x > lay["mm"] - 4:
+                    break
+            if k in probs:
+                pygame.draw.rect(screen, VS_ERROR if probs[k][1] == "error" else VS_WARN,
+                                 (w - 3, yy, 3, 2))
+        vy = lay["top"] + (top - start) * per
+        veil = pygame.Surface((lay["mm"], max(6, rows * per)), pygame.SRCALPHA)
+        veil.fill((200, 200, 200, 28))
+        screen.blit(veil, (mm_x, vy))
+
+    def draw_find(self, screen, w, h, lay):
+        ui, f = self.ui, self.find
+        R = self.rects
+        wd = 340
+        rows = 2 if f["replace"] else 1
+        box = pygame.Rect(w - lay["mm"] - self.SCROLL_W - wd - 14, lay["top"] + 4, wd, 8 + 28 * rows)
+        pygame.draw.rect(screen, (37, 37, 38), box)
+        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        pygame.draw.rect(screen, (0, 122, 204), (box.x, box.y, 2, box.h))
+        t_ = ui.render(">" if not f["replace"] else "v", True, (190, 190, 190))
+        screen.blit(t_, (box.x + 7, box.y + 10))
+        R["find_toggle"] = pygame.Rect(box.x + 2, box.y + 2, 18, box.h - 4)
+        q = pygame.Rect(box.x + 22, box.y + 4, 170, 24)
+        self.input_box(screen, q, f["q"], "Find", f["field"] == "q")
+        R["find_q"] = q
+        ms = self.find_matches()
+        label = f"{f['idx'] % len(ms) + 1} of {len(ms)}" if ms else "No results"
+        col = (230, 230, 230) if ms else (244, 135, 113)
+        screen.blit(self.small.render(label, True, col), (q.right + 8, q.y + 6))
+        bx = q.right + 8 + 62
+        for name, glyph in (("find_case", "Aa"), ("find_prev", "^"), ("find_next", "v"), ("find_close", "x")):
+            r_ = pygame.Rect(bx, q.y + 2, 20, 20)
+            if name == "find_case" and f["case"]:
+                pygame.draw.rect(screen, (4, 57, 94), r_, border_radius=3)
+            elif self.hover and r_.collidepoint(self.hover):
+                pygame.draw.rect(screen, (70, 70, 70), r_, border_radius=3)
+            g = self.small.render(glyph, True, (210, 210, 210))
+            screen.blit(g, g.get_rect(center=r_.center))
+            R[name] = r_
+            bx += 21
+        if f["replace"]:
+            rr = pygame.Rect(box.x + 22, q.bottom + 4, 170, 24)
+            self.input_box(screen, rr, f["r"], "Replace", f["field"] == "r")
+            R["find_r"] = rr
+            for name, glyph, dx in (("find_one", "1", 8), ("find_all", "*", 36)):
+                r_ = pygame.Rect(rr.right + dx, rr.y + 2, 24, 20)
+                pygame.draw.rect(screen, (70, 70, 70), r_, border_radius=3)
+                g = self.small.render(glyph, True, (210, 210, 210))
+                screen.blit(g, g.get_rect(center=r_.center))
+                R[name] = r_
+
+    def draw_tooltip(self, screen, w, h, lay):
+        tb, hv = self.tab, self.hover
+        if self.hover_t < 500 or not hv or tb.kind != "py" or self.menu or self.ctx or self.pal is not None:
+            return
+        if not (lay["ex"] + self.GUTTER <= hv[0] < lay["ex"] + lay["ew"]):
+            return
+        line = tb.line_at(hv[1])
+        if line is None:
+            return
+        text = tb.text(line)
+        col = tb.col_at(text, hv[0], self.font)
+        a, b = tb.word_bounds(text, min(col, max(0, len(text) - 1))) if text else (0, 0)
+        word = text[a:b]
+        lines = []
+        p = next((q for q in tb.problems() if q[0] == line), None)
+        if word in BUILTIN_DOCS:
+            lines.append(("(function) " + BUILTIN_DOCS[word], (204, 204, 204)))
+        elif word and tb.word_kinds().get(word):
+            lines.append((f"({tb.word_kinds()[word]}) {word}", (204, 204, 204)))
+        if p and a - 1 <= p[3] <= b + 20:
+            lines.append((p[2], VS_ERROR if p[1] == "error" else VS_WARN))
+        if line in tb.unused_imports():
+            lines.append((f'"{word or "import"}" is not accessed', (160, 160, 160)))
+        if not lines:
+            return
+        ww = max(self.ui.size(t_)[0] for t_, _ in lines) + 20
+        box = pygame.Rect(min(hv[0], w - ww - 6), hv[1] - 12 - 22 * len(lines), ww, 22 * len(lines) + 8)
+        if box.y < lay["top"]:
+            box.y = hv[1] + 22
+        pygame.draw.rect(screen, (37, 37, 38), box)
+        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        for k, (t_, c_) in enumerate(lines):
+            screen.blit(self.ui.render(t_, True, c_), (box.x + 10, box.y + 6 + k * 22))
+
+    def draw_notes(self, screen, w, h):
+        y = h - self.STATUS_H - 10
+        for n in reversed(self.notes):
+            wd = 360
+            ui = self.ui
+            lines = []
+            words, cur = n["text"].split(), ""
+            for wd_ in words:
+                if ui.size(cur + " " + wd_)[0] > wd - 56:
+                    lines.append(cur)
+                    cur = wd_
+                else:
+                    cur = (cur + " " + wd_).strip()
+            lines.append(cur)
+            ht = 20 + 18 * len(lines) + (30 if n["btn"] else 0)
+            box = pygame.Rect(w - wd - 14, y - ht, wd, ht)
             pygame.draw.rect(screen, (37, 37, 38), box)
             pygame.draw.rect(screen, (69, 69, 69), box, 1)
-            for k, it in enumerate(items):
-                row = pygame.Rect(box.x + 2, box.y + 2 + k * 22, box.w - 4, 22)
-                if k == pop["idx"]:
-                    pygame.draw.rect(screen, (4, 57, 94), row)
-                pygame.draw.rect(screen, (117, 190, 255) if it not in PY_KEYWORDS else (197, 134, 192),
-                                 (row.x + 6, row.y + 6, 10, 10), 1)
-                pre = ui.render(it[:len(pop["prefix"])], True, (24, 163, 255))
-                rest = ui.render(it[len(pop["prefix"]):], True, VS_TEXT)
-                screen.blit(pre, (row.x + 24, row.y + 3))
-                screen.blit(rest, (row.x + 24 + pre.get_width(), row.y + 3))
+            pygame.draw.circle(screen, (55, 148, 255), (box.x + 18, box.y + 20), 6, 1)
+            for k, ln in enumerate(lines):
+                screen.blit(ui.render(ln, True, (204, 204, 204)), (box.x + 34, box.y + 11 + k * 18))
+            self.rects[("note", id(n))] = box
+            if n["btn"]:
+                b = pygame.Rect(box.x + 34, box.bottom - 32, ui.size(n["btn"])[0] + 24, 22)
+                pygame.draw.rect(screen, (14, 99, 156), b, border_radius=2)
+                t_ = ui.render(n["btn"], True, (255, 255, 255))
+                screen.blit(t_, t_.get_rect(center=b.center))
+                self.rects[("notebtn", id(n))] = b
+            y = box.y - 8
 
-        # --- minimap + scrollbar
-        mm_x = w - lay["mm"] - self.SCROLL_W
-        if lay["mm"]:
-            pygame.draw.rect(screen, VS_EDITOR, (mm_x, lay["top"], lay["mm"] + self.SCROLL_W, lay["eh"]))
-            total = len(tb.buf)
-            per = 3
-            fit = lay["eh"] // per
-            start = 0 if total <= fit else max(0, min(total - fit, int(top / max(1, total - rows) * (total - fit))))
-            for k in range(start, min(total, start + fit)):
-                yy = lay["top"] + (k - start) * per
-                xx = mm_x + 4
-                for part, color in tb.tokens(k)[:14]:
-                    if part.strip():
-                        pygame.draw.rect(screen, (color[0] * 3 // 5 + 20, color[1] * 3 // 5 + 20,
-                                                  color[2] * 3 // 5 + 20),
-                                         (xx, yy, max(1, min(len(part), lay["mm"] - 4 - (xx - mm_x - 4))), 2))
-                    xx += len(part)
-                    if xx - mm_x > lay["mm"] - 4:
-                        break
-            vy = lay["top"] + (top - start) * per
-            veil = pygame.Surface((lay["mm"], max(6, rows * per)), pygame.SRCALPHA)
-            veil.fill((200, 200, 200, 28))
-            screen.blit(veil, (mm_x, vy))
-        thumb_h = max(24, int(lay["eh"] * min(1.0, rows / max(1, len(tb.buf)))))
-        thumb_y = lay["top"] + int((lay["eh"] - thumb_h) * (top / max(1, len(tb.buf) - rows)) if len(tb.buf) > rows else 0)
-        pygame.draw.rect(screen, (78, 78, 78), (w - self.SCROLL_W, thumb_y, self.SCROLL_W - 1, thumb_h))
+    def draw_palette(self, screen, w, h):
+        ui = self.ui
+        wd = min(560, w - 40)
+        box_x = (w - wd) // 2
+        items = self.pal_items()
+        top = self.TITLE_H + 4
+        ht = 38 + 24 * max(1, len(items)) + 6
+        box = pygame.Rect(box_x, top, wd, ht)
+        self.rects["pal"] = box
+        self.rects["pal_list_y"] = top + 40
+        pygame.draw.rect(screen, (37, 37, 38), box)
+        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        inp = pygame.Rect(box.x + 6, box.y + 6, wd - 12, 26)
+        pygame.draw.rect(screen, (60, 60, 60), inp)
+        pygame.draw.rect(screen, (0, 127, 212), inp, 1)
+        text = self.pal["text"]
+        screen.blit(ui.render(text, True, (230, 230, 230)), (inp.x + 6, inp.y + 6))
+        if (self.t // 500) % 2 == 0:
+            pygame.draw.rect(screen, (230, 230, 230), (inp.x + 6 + ui.size(text)[0], inp.y + 5, 1, 16))
+        if not items:
+            screen.blit(ui.render("No matching results", True, (150, 150, 150)), (box.x + 12, top + 46))
+        idx = min(self.pal["idx"], max(0, len(items) - 1))
+        q = text[1:].strip() if text.startswith(">") else text.strip()
+        for k, item in enumerate(items):
+            label, detail, _, pos_ = item
+            row = pygame.Rect(box.x + 2, top + 40 + k * 24, wd - 4, 24)
+            if k == idx:
+                pygame.draw.rect(screen, (4, 57, 94), row)
+            elif self.hover and row.collidepoint(self.hover):
+                pygame.draw.rect(screen, (42, 45, 46), row)
+            x = row.x + 10
+            if not text.startswith((">", ":")):
+                self.draw_icon(screen, label, x, row.y + 5, 13)
+                x += 22
+            if text.startswith(":"):
+                screen.blit(ui.render(fit_text(ui, label, wd - 60), True, (204, 204, 204)), (x, row.y + 4))
+                continue
+            for ci, ch in enumerate(label):
+                s_ = ui.render(ch, True, (24, 163, 255) if ci in pos_ else VS_TEXT)
+                screen.blit(s_, (x, row.y + 4))
+                x += s_.get_width()
+            if detail:
+                d_ = ui.render(detail, True, (150, 150, 150))
+                screen.blit(d_, (row.right - d_.get_width() - 12, row.y + 4))
 
-        # --- bottom panel (terminal)
-        if lay["ph"]:
-            py = h - self.STATUS_H - lay["ph"]
-            pygame.draw.rect(screen, VS_EDITOR, (ex, py, w - ex, lay["ph"]))
-            pygame.draw.line(screen, (60, 60, 60), (ex, py), (w, py))
-            tx = ex + 16
-            for k, label in enumerate(("PROBLEMS", "OUTPUT", "DEBUG CONSOLE", "TERMINAL", "PORTS")):
-                col = (231, 231, 231) if label == "TERMINAL" else (150, 150, 150)
-                t_ = self.small.render(label, True, col)
-                screen.blit(t_, (tx, py + 8))
-                if label == "TERMINAL":
-                    pygame.draw.line(screen, (231, 231, 231), (tx, py + 24), (tx + t_.get_width(), py + 24))
-                tx += t_.get_width() + 20
-            line_h = font.get_linesize()
-            avail = (lay["ph"] - 36) // line_h
-            shown = self.term[-avail:]
-            screen.set_clip(pygame.Rect(ex, py + 30, w - ex, lay["ph"] - 30))
-            for k, text in enumerate(shown):
-                screen.blit(font.render(text, True, (204, 204, 204)), (ex + 16, py + 32 + k * line_h))
-            if (self.t // 500) % 2 == 0:
-                lx = ex + 16 + font.size(shown[-1])[0]
+    def draw_panel(self, screen, w, h, lay):
+        font, ex, R = self.font, lay["ex"], self.rects
+        py = h - self.STATUS_H - lay["ph"]
+        pygame.draw.rect(screen, VS_EDITOR, (ex, py, w - ex, lay["ph"]))
+        pygame.draw.line(screen, (60, 60, 60), (ex, py), (w, py))
+        errs, warns = self.problem_counts()
+        tx = ex + 16
+        R["panel_tabs"] = []
+        for label in ("PROBLEMS", "OUTPUT", "DEBUG CONSOLE", "TERMINAL", "PORTS"):
+            on = label == self.panel_tab
+            col = (231, 231, 231) if on else (150, 150, 150)
+            t_ = self.small.render(label, True, col)
+            screen.blit(t_, (tx, py + 8))
+            r_ = pygame.Rect(tx - 4, py, t_.get_width() + 8, 26)
+            R["panel_tabs"].append((r_, label))
+            if on:
+                pygame.draw.line(screen, (231, 231, 231), (tx, py + 24), (tx + t_.get_width(), py + 24))
+            if label == "PROBLEMS" and errs + warns:
+                b = self.small.render(str(errs + warns), True, (255, 255, 255))
+                pygame.draw.circle(screen, (0, 122, 204), (tx + t_.get_width() + 12, py + 14), 8)
+                screen.blit(b, b.get_rect(center=(tx + t_.get_width() + 12, py + 14)))
+                tx += 18
+            tx += t_.get_width() + 20
+        cl = pygame.Rect(w - 28, py + 4, 20, 20)
+        R["panel_close"] = cl
+        pygame.draw.line(screen, (200, 200, 200), (cl.x + 6, cl.y + 6), (cl.x + 14, cl.y + 14))
+        pygame.draw.line(screen, (200, 200, 200), (cl.x + 6, cl.y + 14), (cl.x + 14, cl.y + 6))
+        line_h = font.get_linesize()
+        avail = max(1, (lay["ph"] - 36) // line_h)
+        screen.set_clip(pygame.Rect(ex, py + 28, w - ex, lay["ph"] - 28))
+        lines = []
+        if self.panel_tab == "TERMINAL":
+            lines = [(t, (241, 76, 76) if t.startswith("\x01") else (204, 204, 204)) for t in self.term_lines]
+            lines = [(t.lstrip("\x01"), c) for t, c in lines]
+            show_prompt = not self.running
+            if show_prompt:
+                lines.append((self.prompt() + self.term_input, (204, 204, 204)))
+            off = min(self.term_scroll, max(0, len(lines) - avail))
+            shown = lines[max(0, len(lines) - avail - off):len(lines) - off]
+            for k, (t_, c_) in enumerate(shown):
+                screen.blit(font.render(t_, True, c_), (ex + 16, py + 32 + k * line_h))
+            if show_prompt and off == 0 and self.term_focus and (self.t // 500) % 2 == 0:
+                lx = ex + 16 + font.size(shown[-1][0])[0]
                 pygame.draw.rect(screen, (204, 204, 204), (lx, py + 32 + (len(shown) - 1) * line_h + 2, 8, line_h - 4))
-            screen.set_clip(None)
+        elif self.panel_tab == "PROBLEMS":
+            ps = self.tab.problems()
+            if not ps:
+                screen.blit(font.render("No problems have been detected in the workspace.", True, (170, 170, 170)),
+                            (ex + 16, py + 34))
+            else:
+                screen.blit(self.ui_bold.render(f"v  {self.tab.name}  ({len(ps)})", True, (210, 210, 210)),
+                            (ex + 16, py + 34))
+                for k, (ln, sev, msg, col) in enumerate(ps[:avail - 1]):
+                    y = py + 34 + (k + 1) * 20
+                    pygame.draw.circle(screen, VS_ERROR if sev == "error" else VS_WARN, (ex + 32, y + 8), 5)
+                    self.text_at(screen, self.ui, f"{msg}  [Ln {ln + 1}, Col {col + 1}]", (204, 204, 204), ex + 46, y,
+                                 w - ex - 60)
+        elif self.panel_tab == "OUTPUT":
+            for k, t_ in enumerate(self.out_lines[-avail:]):
+                screen.blit(font.render(t_, True, (190, 190, 190)), (ex + 16, py + 32 + k * line_h))
+        elif self.panel_tab == "DEBUG CONSOLE":
+            msg = ["Python Debugger: Current File", "Debugger attached.", "Process running..."] if self.running \
+                else ["Please start a debug session to evaluate expressions"]
+            for k, t_ in enumerate(msg):
+                screen.blit(font.render(t_, True, (170, 170, 170)), (ex + 16, py + 32 + k * line_h))
+        else:
+            screen.blit(self.ui.render("Port        Local Address        Running Process", True, (170, 170, 170)),
+                        (ex + 16, py + 36))
+            screen.blit(self.ui.render("No forwarded ports. Forward a port to access your locally running services.",
+                                       True, (130, 130, 130)), (ex + 16, py + 62))
+        screen.set_clip(None)
 
-        # --- status bar
-        pygame.draw.rect(screen, VS_STATUS, (0, h - self.STATUS_H, w, self.STATUS_H))
-        pygame.draw.rect(screen, (22, 130, 93), (0, h - self.STATUS_H, 0, self.STATUS_H))
-        left = ui.render("main*" if any(t.dirty for t in self.tabs) else "main", True, (255, 255, 255))
-        pygame.draw.circle(screen, (255, 255, 255), (14, h - 15), 3, 1)
-        pygame.draw.circle(screen, (255, 255, 255), (14, h - 7), 3, 1)
-        pygame.draw.line(screen, (255, 255, 255), (14, h - 12), (14, h - 10))
-        screen.blit(left, (24, h - self.STATUS_H + 4))
-        screen.blit(ui.render("x 0   ! 0", True, (255, 255, 255)), (24 + left.get_width() + 16, h - self.STATUS_H + 4))
-        lang = {"py": "Python", "md": "Markdown", "txt": "Plain Text"}[tb.kind]
-        status = f"Ln {tb.caret[0] + 1}, Col {tb.caret[1] + 1}"
-        if tb.sel_count():
-            status += f" ({tb.sel_count()} selected)"
-        right = f"{status}     Spaces: 4     UTF-8     LF     {lang}"
-        r_ = ui.render(right, True, (255, 255, 255))
-        screen.blit(r_, (w - r_.get_width() - 12, h - self.STATUS_H + 4))
+    def draw_status(self, screen, w, h, errs, warns):
+        ui, tb, R = self.ui, self.tab, self.rects
+        y = h - self.STATUS_H
+        pygame.draw.rect(screen, VS_STATUS_DEBUG if self.running else VS_STATUS, (0, y, w, self.STATUS_H))
+        items = []
+        white = (255, 255, 255)
 
-        # --- dropdown menu on top of everything
-        drop, items = self.dropdown_rect(w)
-        if drop:
-            pygame.draw.rect(screen, (37, 37, 38), drop)
-            pygame.draw.rect(screen, (69, 69, 69), drop, 1)
-            for k, (label, shortcut, cmd) in enumerate(items):
-                row = pygame.Rect(drop.x + 2, drop.y + 4 + k * 24, drop.w - 4, 24)
-                if self.hover and row.collidepoint(self.hover):
-                    pygame.draw.rect(screen, (4, 57, 94), row)
-                col = VS_TEXT if cmd else (110, 110, 110)
-                screen.blit(ui.render(label, True, col), (row.x + 22, row.y + 4))
-                sc = ui.render(shortcut, True, (150, 150, 150) if cmd else (95, 95, 95))
-                screen.blit(sc, (row.right - sc.get_width() - 14, row.y + 4))
+        def put_left(text, cmd, x):
+            s_ = ui.render(text, True, white)
+            r_ = pygame.Rect(x - 6, y, s_.get_width() + 12, self.STATUS_H)
+            if self.hover and r_.collidepoint(self.hover):
+                pygame.draw.rect(screen, (255, 255, 255, 40) if False else (255, 255, 255), r_, 0)
+                pygame.draw.rect(screen, VS_STATUS_DEBUG if self.running else VS_STATUS, r_.inflate(-1, -1), 0)
+                pygame.draw.rect(screen, (60, 150, 220) if not self.running else (230, 130, 30), r_, 0)
+            screen.blit(s_, (x, y + 4))
+            items.append((r_, cmd))
+            return x + s_.get_width() + 12
+
+        pygame.draw.circle(screen, white, (14, h - 15), 3, 1)
+        pygame.draw.circle(screen, white, (14, h - 7), 3, 1)
+        pygame.draw.line(screen, white, (14, h - 12), (14, h - 10))
+        x = put_left("main*" if self.git else "main", "v_git", 24)
+        x = put_left("0 ↓ 1 ↑".replace("↓", "v").replace("↑", "^"), "note:Synchronizing changes...", x + 4)
+        x = put_left(f"x {errs}   ! {warns}", "problems", x + 4)
+        if self.running:
+            put_left("Debugging: main.py", "stop", x + 4)
+        sel_n = tb.sel_count()
+        status = f"Ln {tb.caret[0] + 1}, Col {tb.caret[1] + 1}" if tb.kind != "diff" else "Diff"
+        if sel_n:
+            status += f" ({sel_n} selected)"
+        right = [(status, "gotoline"), ("Spaces: 4", "note:Select indentation"), ("UTF-8", "note:Select encoding"),
+                 ("LF", "note:Select end of line sequence"), (tb.lang, "note:Select language mode"),
+                 (f"{len(self.notes)}" if self.notes else "o", "note:No new notifications")]
+        x = w - 8
+        for text, cmd in reversed(right):
+            s_ = ui.render(text, True, white)
+            x -= s_.get_width() + 14
+            r_ = pygame.Rect(x - 6, y, s_.get_width() + 12, self.STATUS_H)
+            if self.hover and r_.collidepoint(self.hover):
+                pygame.draw.rect(screen, (60, 150, 220) if not self.running else (230, 130, 30), r_)
+            screen.blit(s_, (x, y + 4))
+            items.append((r_, cmd))
+        R["status"] = items
 
 
 # --- Settings page layout ---------------------------------------------------
@@ -4917,7 +6956,7 @@ class App:
                 pass
             elif key in modifiers:
                 pass
-            elif key in self.bindings.keys("typemode"):
+            elif key in self.bindings.keys("typemode") and not pygame.key.get_mods() & pygame.KMOD_CTRL:
                 self.boss.typing = not self.boss.typing      # hackertype <-> real typing
             else:
                 self.boss.key(key, self.last_unicode, pygame.key.get_mods())
@@ -5903,7 +7942,7 @@ class App:
 
     def on_mouse_down(self, event):
         if self.hidden:
-            if event.button in (1, 2) and self.boss:
+            if event.button in (1, 2, 3) and self.boss:
                 self.boss.mouse_down(event.pos, event.button, *self.window_size())
             return
         if event.button not in (1, 3):  # ignore the wheel's legacy button events
@@ -5979,12 +8018,12 @@ class App:
             self.game_click(event.pos, event.button)
 
     def on_mouse_up(self, event):
-        if self.hidden and self.boss and event.button == 1:
+        if self.hidden and self.boss and event.button in (1, 2, 3):
             self.boss.mouse_up()
 
     def on_wheel(self, event):
         if self.hidden and self.boss:
-            self.boss.wheel(event.y)
+            self.boss.wheel(event.y, bool(pygame.key.get_mods() & pygame.KMOD_CTRL))
         elif self.state == "history":
             self.history_scroll_by(-event.y * 2)
 

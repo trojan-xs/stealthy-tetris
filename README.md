@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.3.0** (also shown in the corner of every screen)
+**Current version: 1.4.0** (also shown in the corner of every screen)
 
 ## Run it
 
@@ -89,6 +89,10 @@ Pieces come straight from the operating system's random source, so there is no 7
 - Clicking another window also shows the editor and pauses a running solo or local game (an online match keeps running).
 - The editor is a VS Code lookalike: menus, Explorer, tabs (Ctrl+N new, Ctrl+W close, Ctrl+Tab next, Ctrl+S save, Ctrl+B sidebar, Ctrl+J terminal), breadcrumbs, minimap and status bar.
 - In **hackertype** mode each key press types one more character of generated Python at the cursor. Click to move the cursor; arrows, Backspace and Delete work; Ctrl+A selects all.
+- v1.4.0 editor features (use the **left** Ctrl, since Right Ctrl is the boss key): command palette (Ctrl+Shift+P), quick open (Ctrl+P), go to line (Ctrl+G), find and replace (Ctrl+F / Ctrl+H, F3), comment toggle (Ctrl+/), move / duplicate / delete line (Alt+Up/Down, Shift+Alt+Down, Ctrl+Shift+K), Ctrl+D, code folding, bracket colouring and matching, squiggly problems with a Problems panel, hover tooltips, zoom (Ctrl+= / - / 0).
+- Sidebar views: Explorer (with git status letters), Search, Source Control (stage, commit, diff tabs), Run and Debug, Extensions. F5 "runs" the file and turns the status bar orange.
+- The terminal (Ctrl+`) is a working fake shell (`ls`, `cd`, `git`, `python`, `pytest`, `pip` ...); in hackertype mode it spells out commands for you.
+- Right-click menus, drag-to-reorder tabs, submenus, clickable status bar items and notification pop-ups.
 - In **real typing** mode it is an actual editor: auto-indent, auto-closing brackets, undo and redo, copy and paste, and word completion.
 
 ## Window
