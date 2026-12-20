@@ -295,7 +295,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.4.0"        # shown in the corner of every screen
+VERSION = "1.4.1"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -6569,7 +6569,7 @@ class FakeEditor:
         screen.set_clip(pygame.Rect(ex, py + 28, w - ex, lay["ph"] - 28))
         lines = []
         if self.panel_tab == "TERMINAL":
-            lines = [(t, (241, 76, 76) if t.startswith("\x01") else (204, 204, 204)) for t in self.term_lines]
+            lines = [(t.expandtabs(8), (241, 76, 76) if t.startswith("\x01") else (204, 204, 204)) for t in self.term_lines]
             lines = [(t.lstrip("\x01"), c) for t, c in lines]
             show_prompt = not self.running
             if show_prompt:

@@ -5,7 +5,31 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.4.0** (also shown in the corner of every screen)
+**Current version: 1.4.1** (also shown in the corner of every screen)
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Main menu](docs/menu.png) | ![Solo game with hold and next preview](docs/solo.png) |
+| Main menu | Solo game: hold slot, two-piece preview, ghost piece |
+| ![Pause overview with charts](docs/pause-overview.png) | ![Playing the Hard computer](docs/versus-cpu.png) |
+| Pause / game-over overview with charts | Player vs CPU (Hard) with garbage lines |
+| ![Get ready screen](docs/get-ready.png) | ![Match rules](docs/match-rules.png) |
+| "Get ready" screen shows your keys on a keyboard | Match rules: garbage per clear, cap, cancel, holes |
+| ![Keys page](docs/keys.png) | ![Difficulty](docs/difficulty.png) |
+| Rebindable 2-player keys | Computer difficulty |
+
+### The boss key screen
+
+The fake VS Code editor, with find (Ctrl+F), the Explorer with git status, a working
+fake terminal and problem squiggles:
+
+![Fake VS Code editor](docs/decoy-editor.png)
+
+And the command palette (Ctrl+Shift+P):
+
+![Command palette](docs/decoy-palette.png)
 
 ## Run it
 
@@ -89,7 +113,7 @@ Pieces come straight from the operating system's random source, so there is no 7
 - Clicking another window also shows the editor and pauses a running solo or local game (an online match keeps running).
 - The editor is a VS Code lookalike: menus, Explorer, tabs (Ctrl+N new, Ctrl+W close, Ctrl+Tab next, Ctrl+S save, Ctrl+B sidebar, Ctrl+J terminal), breadcrumbs, minimap and status bar.
 - In **hackertype** mode each key press types one more character of generated Python at the cursor. Click to move the cursor; arrows, Backspace and Delete work; Ctrl+A selects all.
-- v1.4.0 editor features (use the **left** Ctrl, since Right Ctrl is the boss key): command palette (Ctrl+Shift+P), quick open (Ctrl+P), go to line (Ctrl+G), find and replace (Ctrl+F / Ctrl+H, F3), comment toggle (Ctrl+/), move / duplicate / delete line (Alt+Up/Down, Shift+Alt+Down, Ctrl+Shift+K), Ctrl+D, code folding, bracket colouring and matching, squiggly problems with a Problems panel, hover tooltips, zoom (Ctrl+= / - / 0).
+- v1.4.1 editor features (use the **left** Ctrl, since Right Ctrl is the boss key): command palette (Ctrl+Shift+P), quick open (Ctrl+P), go to line (Ctrl+G), find and replace (Ctrl+F / Ctrl+H, F3), comment toggle (Ctrl+/), move / duplicate / delete line (Alt+Up/Down, Shift+Alt+Down, Ctrl+Shift+K), Ctrl+D, code folding, bracket colouring and matching, squiggly problems with a Problems panel, hover tooltips, zoom (Ctrl+= / - / 0).
 - Sidebar views: Explorer (with git status letters), Search, Source Control (stage, commit, diff tabs), Run and Debug, Extensions. F5 "runs" the file and turns the status bar orange.
 - The terminal (Ctrl+`) is a working fake shell (`ls`, `cd`, `git`, `python`, `pytest`, `pip` ...); in hackertype mode it spells out commands for you.
 - Right-click menus, drag-to-reorder tabs, submenus, clickable status bar items and notification pop-ups.
