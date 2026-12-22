@@ -1,110 +1,16 @@
-"""Tetris in pygame: hold, two-piece next preview, menu and rebindable keys.
+"""Tetris in pygame: solo, local 2 player, a computer opponent, LAN play, and a boss
+key that shows a fake VS Code editor. README.md is the manual; run with:
 
-Default controls (all rebindable under Settings):
-    Left / Right       - move (hold to repeat)
-    Down               - soft drop (hold)
-    Enter              - hard drop
-    Up                 - rotate clockwise (no second key by default)
-    Z                  - rotate counter-clockwise
-    Right Shift        - hold / swap piece
-    P                  - pause / resume
-    Right Ctrl         - boss key: pauses, shows a fake code editor, then minimizes
-                         the window (if the editor is already up, it only
-                         minimizes). Each key press "types" more code; holding
-                         a key does not repeat
-    Right Alt          - hackertype toggle: shows or hides the fake editor
-                         without minimizing (the only key that goes back to
-                         the game)
-    ` (backtick)       - inside the fake editor: switch between hackertype (each
-                         key types one generated character) and real typing
-                         (an actual editor: auto-indent, auto-closing brackets,
-                         arrows, undo, copy/paste, word completion)
-
-Play > 2 Player > PvP: two people on one keyboard, side-by-side boards, the same
-piece sequence for both. Clearing 2 / 3 / 4 lines sends 1 / 2 / 4 garbage rows to
-the other player (your own clears cancel incoming rows first); the last player
-standing wins. Default keys (rebind under Settings > 2 Player Controls):
-    Player 1           - A / D move, S soft drop, W / Q rotate, Space hard drop, E hold
-    Player 2           - Left / Right move, Down soft drop, Up / "/" rotate,
-                         Enter hard drop, Right Shift hold
-Pause, the boss key and the hackertype key are shared. Pausing shows the stats
-overview with Resume / Restart / Settings / Menu, like single player.
-Play > 2 Player > PvE: you play a computer opponent (Easy / Medium / Hard) with
-your normal single player keys.
-Play > 2 Player > PvP > Online - LAN: one player hosts, the other joins by IP and
-port (plain TCP, nothing to install). Each computer runs its own board and sends
-the other garbage rows and board snapshots; both get the same pieces from the
-host's seed. Your name and port are saved in .tetris_keybinds.json. An online
-match
-can be paused, within limits: you hold up to 3 pauses and earn one more for every
-minute played; a pause lasts at most 3 minutes and ends with a 3 second countdown.
-Esc twice (or the Forfeit button) gives up.
-Every 2 player mode (PvP local, PvP online, PvE) starts with a "Get ready" screen that
-shows your keys on a keyboard; each person presses their hard drop key (or clicks
-Ready), then a 3 second countdown starts. The Pause button (or the pause key) pauses
-any 2 player match.
-Test menus (hidden): press Backspace 5 times during any game to swap who plays -
-a person or a CPU level - for each board, at any time (solo, PvP, PvE and your
-own board online). Backspace 5 times on Settings opens a solo CPU game; on the
-2 Player / PvP / PvE pages it opens a two-CPU match. Test games aren't saved.
-Finished matches are saved to the history (Menu > History opens their stats).
-
-Your keybinds and settings are saved to .tetris_keybinds.json next to the script
-(the leading dot hides it on macOS and Linux; older tetris_keybinds.json and tetris_history.json files are moved or merged in
-automatically).
-The high score and your past games are saved to .tetris_history.json (Settings
-chooses how many past games to keep, 5 by default; Menu > History lists them).
-Pieces come from the operating system's entropy source (os.urandom), the closest
-thing to true random that Python can reach, so there is no 7-bag: droughts and
-streaks of the same piece can happen.
-Losing focus (clicking another window) always shows the fake editor (it never
-minimizes) and pauses a running solo or local game; an online match keeps going
-behind it. In the fake editor each key press types one more character at the
-cursor; click to move the cursor, Backspace / Delete remove text (hold to repeat,
-Ctrl for whole words, a highlighted block goes at once).
-The fake editor is a VS Code lookalike: menus, Explorer (click a file to open it
-in a tab), tabs (Ctrl+N new, Ctrl+W close, Ctrl+Tab next, Ctrl+S save, Ctrl+B
-sidebar, middle-click or x closes, double-click the empty tab bar for a new file),
-breadcrumbs, minimap and a status bar.
-The window can be resized or maximized: the game scales to fit, and the fake editor
-uses the whole window (a bigger window shows more code, a wider Explorer and minimap,
-and a terminal panel; Ctrl+J toggles the panel). Arrow keys move the cursor in the
-fake editor instead of typing.
-v1.4.0 makes the editor much more VS Code-like. NOTE: its Ctrl shortcuts need the LEFT
-Ctrl, because Right Ctrl is the boss key. Ctrl+Shift+P command palette, Ctrl+P open
-file, Ctrl+G go to line, Ctrl+F / Ctrl+H find and replace (F3 next), Ctrl+/ comment,
-Alt+Up/Down move line, Shift+Alt+Down duplicate, Ctrl+Shift+K delete line, Ctrl+L select
-line, Ctrl+D next match, Ctrl+Shift+[ / ] fold, Ctrl+= / - / 0 zoom, F5 run, Ctrl+`
-terminal (a working fake shell: ls, cd, git, python, pytest, pip...), Ctrl+Shift+E/F/G/D/X
-switch the sidebar (Explorer, Search, Source Control, Run, Extensions). Right-click
-for context menus, drag tabs to reorder, hover code for tooltips, click status bar items.
-
-Fixed keys:
-    Esc                - back to the menu (from the game) / go back (settings)
-    R or Enter         - restart (after game over)
-    Stats overview     - shown automatically whenever the game is paused (or
-                         the window is hidden) and when a game ends: score over
-                         time, points + lines cleared per 15 s, tallest block over time, pieces, pace.
-                         P / Resume continues, R restarts, Esc goes to the menu.
-                         After game over, Board shows the final stack; O there
-                         opens the overview again
-    Menu navigation    - Up/Down (or W/S) and Enter
-
-Mouse:
-    Menus              - hover to select, click to choose
-    Settings page      - click a key box to rebind, right-click to clear it,
-                         click < > to change how many past games are kept,
-                         click Reset Keybinds / Back
-    History page       - wheel or Up/Down to scroll, click Back
-    Pause / game over  - click the buttons on the overview (or use
-                         Up/Down or W/S and Enter, like the main menu)
-    Fake editor        - drag to highlight code, double-click a word,
-                         triple-click a line, wheel to scroll, Ctrl+A for all,
-                         right-click for menus, Ctrl+wheel to zoom
-
-Run:
     pip install pygame
     python tetrisnew.py
+
+Mouse extras the README doesn't list:
+    Settings           - click a key box to rebind, right-click to clear it,
+                         click < > to change how many past games are kept
+    Fake editor        - drag to highlight, double-click a word, triple-click a line,
+                         wheel to scroll, Ctrl+wheel to zoom, middle-click closes a tab,
+                         double-click the empty tab bar for a new file
+After game over, Board shows the final stack; O there opens the overview again.
 """
 
 import json
@@ -118,6 +24,7 @@ import time
 from bisect import bisect_right
 from collections import deque
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 import pygame
@@ -160,6 +67,8 @@ DIM = (140, 145, 160)
 ACCENT = (120, 230, 140)
 WARN = (240, 190, 70)
 DANGER = (240, 80, 90)
+SELECT_BG = (34, 38, 50)       # highlighted menu entry or button
+BORDER = (50, 54, 66)
 
 COLORS = {
     "I": (80, 220, 230),
@@ -266,6 +175,7 @@ DEFAULT_BINDINGS = {
 }
 
 ENTER_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)
+CONFIRM_KEYS = (*ENTER_KEYS, pygame.K_SPACE)
 
 # --- 2 player (PvP) ---------------------------------------------------------
 # Each player has their own rebindable keys ("p1_left" ... "p2_hold"); pause,
@@ -315,8 +225,7 @@ def clean_rules(raw):
         if isinstance(default, bool):
             out[key] = v if isinstance(v, bool) else default
         else:
-            lo, hi = RULE_LIMITS[key]
-            out[key] = v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else default
+            out[key] = v if small_int(v, *RULE_LIMITS[key]) else default
     return out
 
 
@@ -341,11 +250,24 @@ VS_SLOTS = (dict(hold=16, meter=106, board=122, next=432),
 VS_W = 1056
 
 
+def small_int(value, lo=0, hi=math.inf):
+    return isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi
+
+
+def count_or_zero(value):
+    return value if small_int(value) else 0
+
+
 def shape_cells(kind):
     rows = SHAPES[kind]
     cells = [(x, y) for y, row in enumerate(rows)
              for x, ch in enumerate(row) if ch == "X"]
     return cells, len(rows)
+
+
+def menu_step(key):
+    """-1 for Up / W, 1 for Down / S, 0 for any other key."""
+    return (key in (pygame.K_DOWN, pygame.K_s)) - (key in (pygame.K_UP, pygame.K_w))
 
 
 def key_label(key):
@@ -406,59 +328,38 @@ def update_config(remove=(), **changes):
     write_json(KEYBINDS_FILE, data)
 
 
-def valid_score(value):
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+def load_setting(key):
+    settings = read_config().get("settings")
+    return settings.get(key) if isinstance(settings, dict) else None
 
 
-def score_or_zero(value):
-    return value if valid_score(value) else 0
+def save_setting(key, value):
+    settings = read_config().get("settings")
+    settings = dict(settings) if isinstance(settings, dict) else {}
+    settings[key] = value
+    update_config(settings=settings)
 
 
 def load_history_size():
     """How many past games to keep: Settings value, clamped to the allowed range."""
-    settings = read_config().get("settings")
-    value = settings.get("history_size") if isinstance(settings, dict) else None
-    if isinstance(value, int) and not isinstance(value, bool):
+    value = load_setting("history_size")
+    if small_int(value, -math.inf):
         return max(HISTORY_SIZE_RANGE[0], min(HISTORY_SIZE_RANGE[1], value))
     return DEFAULT_HISTORY_SIZE
 
 
-def save_history_size(value):
-    settings = read_config().get("settings")
-    settings = dict(settings) if isinstance(settings, dict) else {}
-    settings["history_size"] = value
-    update_config(settings=settings)
-
-
 def load_net_settings():
     """Name, port and last host IP for online play (Settings > "net")."""
-    settings = read_config().get("settings")
-    net = settings.get("net") if isinstance(settings, dict) else None
+    net = load_setting("net")
     net = net if isinstance(net, dict) else {}
-    port = net.get("port")
-    return {"name": clean_net_name(net.get("name", "Player")) if net.get("name") else "Player",
-            "port": port if isinstance(port, int) and not isinstance(port, bool)
-            and 1024 <= port <= 65535 else 5555,
-            "ip": net["ip"][:45] if isinstance(net.get("ip"), str) else ""}
+    port, ip = net.get("port"), net.get("ip")
+    return {"name": clean_net_name(net.get("name") or ""),
+            "port": port if small_int(port, *NET_PORT_RANGE) else NET_DEFAULT_PORT,
+            "ip": ip[:45] if isinstance(ip, str) else ""}
 
 
 def load_rules():
-    settings = read_config().get("settings")
-    return clean_rules(settings.get("rules") if isinstance(settings, dict) else None)
-
-
-def save_rules(rules):
-    settings = read_config().get("settings")
-    settings = dict(settings) if isinstance(settings, dict) else {}
-    settings["rules"] = clean_rules(rules)
-    update_config(settings=settings)
-
-
-def save_net_settings(net):
-    settings = read_config().get("settings")
-    settings = dict(settings) if isinstance(settings, dict) else {}
-    settings["net"] = net
-    update_config(settings=settings)
+    return clean_rules(load_setting("rules"))
 
 
 # --- Past games and the high score (.tetris_history.json) ---------------------
@@ -524,8 +425,7 @@ def merge_history_files(old, new, old_is_newer):
     games.sort(key=lambda g: str(g.get("when", "")), reverse=True)    # newest first
     merged = merge_dicts(old, new)
     merged["games"] = games
-    best = [v for v in (old.get("high_score"), new.get("high_score")) if valid_score(v)]
-    merged["high_score"] = max(best) if best else 0
+    merged["high_score"] = max(count_or_zero(d.get("high_score")) for d in (old, new))
     return merged
 
 
@@ -537,23 +437,22 @@ def clean_game(entry):
     """One history entry with every field the right type, or None."""
     if not isinstance(entry, dict):
         return None
-    game = {"when": entry["when"] if isinstance(entry.get("when"), str) else ""}
-    for field in GAME_NUMBER_FIELDS:
-        value = entry.get(field)
-        ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
-        game[field] = value if ok else 0
+    game = {"when": entry["when"] if isinstance(entry.get("when"), str) else "",
+            **{field: count_or_zero(entry.get(field)) for field in GAME_NUMBER_FIELDS}}
     result = entry.get("result")
     game["result"] = result if result in GAME_RESULTS else "topped out"
     for field in ("holds", "best_clear"):
-        value = entry.get(field)
-        ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
-        game[field] = value if ok else 0
-    game["time"] = (float(entry["time"]) if is_number(entry.get("time"))
-                    else float(game["seconds"]))
-    game["detail"] = clean_detail(entry, game)
+        game[field] = count_or_zero(entry.get(field))
+    game["time"] = float(entry["time"] if is_number(entry.get("time")) else game["seconds"])
+    game["detail"] = clean_detail(entry)
     game["vs"] = clean_vs(entry)
     game["mode"] = game["vs"]["mode"] if game["vs"] else "solo"
     return game
+
+
+def clean_clear_counts(counts):
+    """Exactly five counts: index = lines cleared at once."""
+    return ([count_or_zero(c) for c in counts] + [0] * 5)[:5]
 
 
 def clean_vs(entry):
@@ -571,14 +470,9 @@ def clean_vs(entry):
     for p in players:
         if not isinstance(p, dict):
             return None
-        one = {}
-        for field in VS_NUMBER_FIELDS:
-            v = p.get(field)
-            one[field] = v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+        one = {field: count_or_zero(p.get(field)) for field in VS_NUMBER_FIELDS}
         cc = p.get("clear_counts")        # (missing in matches saved by older versions)
-        one["clear_counts"] = ([v if isinstance(v, int) and not isinstance(v, bool) and v >= 0
-                                else 0 for v in cc[:5]] + [0] * (5 - len(cc[:5]))
-                               if isinstance(cc, list) else None)
+        one["clear_counts"] = clean_clear_counts(cc) if isinstance(cc, list) else None
         for field in ("score_curve", "height_curve"):
             c = p.get(field)
             if (not isinstance(c, list) or len(c) != VS_SAMPLES + 1
@@ -592,7 +486,9 @@ def clean_vs(entry):
     if not (isinstance(names, list) and len(names) == 2
             and all(isinstance(n, str) and n for n in names)):
         names = None
-    return {"online": vs.get("online") is True and bool(names), "mode": entry["mode"], "names": [clean_net_name(n) for n in names] if names else None, "ai": ai if entry["mode"] == "pve" else None,
+    return {"online": vs.get("online") is True and bool(names), "mode": entry["mode"],
+            "names": [clean_net_name(n) for n in names] if names else None,
+            "ai": ai if entry["mode"] == "pve" else None,
             "ai_left": left if left in AI_LEVELS and entry["mode"] == "pve" else None,
             "winner": winner if winner in (0, 1, 2) else 0,
             "duration": float(vs["duration"]) if is_number(vs.get("duration")) else 1.0,
@@ -617,7 +513,7 @@ def pack_events(events):
     return [[t, p, k, n] for (t, k), (p, n) in sorted(merged.items())]
 
 
-def clean_detail(entry, game):
+def clean_detail(entry):
     """The per-game data behind the overview charts, or None if this entry
     has none (older versions) or it is damaged."""
     events, heights = entry.get("events"), entry.get("heights")
@@ -628,59 +524,49 @@ def clean_detail(entry, game):
     good_events = []
     for e in events[:20000]:
         if (isinstance(e, list) and len(e) == 4 and is_number(e[0])
-                and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0
-                        for v in e[1:]) and e[2] < len(STACK_KINDS)):
+                and all(map(small_int, e[1:])) and e[2] < len(STACK_KINDS)):
             good_events.append((float(e[0]), e[1], STACK_KINDS[e[2]], e[3]))
     good_heights = [(float(h[0]), int(h[1]), int(h[2])) for h in heights[:20000]
                     if isinstance(h, list) and len(h) == 3
                     and all(is_number(v) for v in h)]
     if not good_heights:
         return None
-    clear_counts = [c if isinstance(c, int) and not isinstance(c, bool) and c >= 0
-                    else 0 for c in clears[:5]]
-    clear_counts += [0] * (5 - len(clear_counts))
-    piece_counts = {kind: (counts[kind] if isinstance(counts.get(kind), int)
-                           and not isinstance(counts.get(kind), bool)
-                           and counts[kind] >= 0 else 0) for kind in SHAPES}
     return {"events": good_events, "heights": good_heights,
-            "piece_counts": piece_counts, "clear_counts": clear_counts}
+            "piece_counts": {kind: count_or_zero(counts.get(kind)) for kind in SHAPES},
+            "clear_counts": clean_clear_counts(clears)}
+
+
+def raw_games():
+    games = read_history().get("games")
+    return games if isinstance(games, list) else []
 
 
 def load_games(limit=None):
     """Past games, newest first."""
-    raw = read_history().get("games")
-    raw = raw if isinstance(raw, list) else []
-    return [g for g in map(clean_game, raw) if g][:limit]
+    return [g for g in map(clean_game, raw_games()) if g][:limit]
 
 
 def add_game(entry, keep):
     """Put a game at the top of the history and keep only the newest `keep`."""
-    raw = read_history().get("games")
-    raw = raw if isinstance(raw, list) else []
-    games = [g for g in raw if clean_game(g)]   # keep the saved form, drop junk
-    games.insert(0, entry)
-    update_history(games=games[:keep])
+    games = [g for g in raw_games() if clean_game(g)]   # keep the saved form, drop junk
+    update_history(games=[entry, *games][:keep])
 
 
 def load_high_score():
     """The best score, from the history file. Older versions kept it in the
     keybinds file (or in tetris_highscore.json), so a score found there is
     moved over once."""
-    best = score_or_zero(read_history().get("high_score"))
-    old = max(score_or_zero(read_config().get("high_score")),
-              score_or_zero(read_json(LEGACY_HIGHSCORE_FILE).get("high_score")))
+    best = count_or_zero(read_history().get("high_score"))
+    old = max(count_or_zero(read_config().get("high_score")),
+              count_or_zero(read_json(LEGACY_HIGHSCORE_FILE).get("high_score")))
     if old > best:
         best = old
         update_history(high_score=best)
-    stale = score_or_zero(read_config().get("high_score"))
+    stale = count_or_zero(read_config().get("high_score"))
     if "high_score" in read_config() and \
-            score_or_zero(read_history().get("high_score")) >= stale:
+            count_or_zero(read_history().get("high_score")) >= stale:
         update_config(remove=("high_score",))  # one home for the score
     return best
-
-
-def save_high_score(value):
-    update_history(high_score=value)
 
 
 def format_when(text):
@@ -841,7 +727,7 @@ class Game:
             return False
         if self.score > self.high_score:
             self.high_score = self.score
-            save_high_score(self.high_score)
+            update_history(high_score=self.high_score)
             return True
         return False
 
@@ -1020,6 +906,12 @@ class Game:
             self.lock_resets = 0  # progressed downward, so refresh the budget
 
 
+# What each one-press action does (left / right / soft also repeat while held)
+KEY_MOVES = {"left": lambda g: g.move(-1), "right": lambda g: g.move(1),
+             "cw": lambda g: g.rotate(True), "ccw": lambda g: g.rotate(False),
+             "hard": Game.hard_drop, "hold": Game.hold}
+
+
 # --- 2 player (PvP) engine --------------------------------------------------
 class SharedPieces:
     """One piece sequence that both players draw from, in the same order.
@@ -1138,7 +1030,6 @@ class VsMatch:
         """Hand board i to a person (None) or a CPU level, mid-match."""
         self.levels[i] = level
         self.controllers[i] = AIController(level) if level else None
-        self.controller = self.controllers[1]
         self.ai_left, self.ai = self.levels
         if level:
             self.mark_ready(i)       # a CPU never makes anyone wait
@@ -1166,7 +1057,6 @@ class VsMatch:
 
     def reset(self):
         self.controllers = [AIController(l) if l else None for l in self.levels]
-        self.controller = self.controllers[1]
         self.shared = self.make_shared()
         self.players = [VsGame(self.shared), VsGame(self.shared)]
         self.players[0].opponent = self.players[1]
@@ -1330,18 +1220,17 @@ AI_LEVELS = {
 AI_LINE_BONUS = {0: 0.0, 1: 0.0, 2: 1.5, 3: 3.5, 4: 12.0}   # multi-line plans (hard)
 
 
+@lru_cache(maxsize=None)
 def ai_orientations(kind):
     """Every distinct rotation of a fresh piece, as (cells, min x, max x)."""
-    piece = Piece(kind)
-    cells, seen, out = piece.cells, set(), []
+    piece, seen, out = Piece(kind), set(), []
     for _ in range(4):
-        key = tuple(sorted(cells))
+        key = tuple(sorted(piece.cells))
         if key not in seen:
             seen.add(key)
-            xs = [c[0] for c in cells]
-            out.append((list(cells), min(xs), max(xs)))
-        n = piece.size
-        cells = [(n - 1 - cy, cx) for cx, cy in cells]
+            xs = [cx for cx, _ in key]
+            out.append((piece.cells, min(xs), max(xs)))
+        piece.cells = piece.rotated()
     return out
 
 
@@ -1349,50 +1238,37 @@ def ai_grid(board):
     return [[c is not None for c in row] for row in board]
 
 
-def ai_land(grid, cells, x):
-    """Drop `cells` at column offset x; returns the landing y, or None."""
-    def hits(y):
-        for cx, cy in cells:
-            gx, gy = x + cx, y + cy
-            if gx < 0 or gx >= COLS or gy >= ROWS or (gy >= 0 and grid[gy][gx]):
-                return True
-        return False
-    if hits(0):
-        return None
-    y = 0
-    while not hits(y + 1):
-        y += 1
-    return y
+def ai_land(columns, cells, x):
+    """Landing y of `cells` dropped at column offset x, or None if they don't fit at
+    the top. Each column ends with a filled cell: the floor."""
+    y = min(columns[x + cx].index(True, cy) - cy for cx, cy in cells) - 1
+    return y if y >= 0 else None
 
 
 def ai_place(grid, cells, x, y):
-    """The grid after the piece locks and full rows clear, and rows cleared."""
-    new = [row[:] for row in grid]
+    """The grid after the piece locks and full rows clear, and rows cleared.
+    Untouched rows are shared with `grid`, so grids must never be edited in place."""
+    new = list(grid)
     for cx, cy in cells:
-        if y + cy >= 0:
-            new[y + cy][x + cx] = True
-    kept = [row for row in new if not all(row)]
+        row = new[y + cy] = new[y + cy][:]
+        row[x + cx] = True
+    kept = [row for row in new if False in row]
     cleared = ROWS - len(kept)
     return [[False] * COLS for _ in range(cleared)] + kept, cleared
 
 
 def ai_score(grid, cleared, p, wells=True):
     heights, holes = [], 0
-    for c in range(COLS):
-        h, seen = 0, False
-        for r in range(ROWS):
-            if grid[r][c]:
-                if not seen:
-                    h, seen = ROWS - r, True
-            elif seen:
-                holes += 1
-        heights.append(h)
+    for column in zip(*grid):
+        first = column.index(True) if True in column else ROWS
+        heights.append(ROWS - first)
+        holes += column[first:].count(False)
     top = max(heights)
     if p["multi"] and wells and top <= 10:
         # keep the right-hand column open as a well and wait for a long piece:
         # big clears hit much harder than singles
         body = heights[:-1]
-        well = sum(1 for r in range(ROWS) if grid[r][COLS - 1])
+        well = column.count(True)        # (the last column)
         bump = sum(abs(body[i] - body[i + 1]) for i in range(len(body) - 1))
         return (-0.51 * sum(body) + AI_LINE_BONUS[cleared] - p["holes"] * holes
                 - 0.18 * bump - 1.5 * well)
@@ -1404,9 +1280,10 @@ def ai_score(grid, cleared, p, wells=True):
 def ai_options(grid, kind, p, wells=True):
     """Every legal landing for a piece: [(score, cells, x, y, grid_after)]."""
     out = []
+    columns = [[*column, True] for column in zip(*grid)]
     for cells, lo, hi in ai_orientations(kind):
         for x in range(-lo, COLS - hi):
-            y = ai_land(grid, cells, x)
+            y = ai_land(columns, cells, x)
             if y is None:
                 continue
             after, cleared = ai_place(grid, cells, x, y)
@@ -1841,10 +1718,6 @@ def encode_board(board):
             for row in board]
 
 
-def small_int(value, lo, hi):
-    return isinstance(value, int) and not isinstance(value, bool) and lo <= value <= hi
-
-
 class NetMatch(VsMatch):
     """An online match. players[0] is MY board, played here; players[1] is a
     mirror of the opponent's board, redrawn from their snapshots."""
@@ -1906,7 +1779,6 @@ class NetMatch(VsMatch):
     def reset(self):
         super().reset()
         self.controllers = [None, None]
-        self.controller = None
         self.players[0].on_send = lambda n: self.session.send({"t": "g", "n": n})
 
     # -- ready check ---------------------------------------------------------------
@@ -2073,12 +1945,15 @@ class NetMatch(VsMatch):
         elif kind == "over":
             self.players[1].game_over = True
             self.check_end()
-        elif kind == "stats":
+        elif kind in ("stats", "pstats"):
             data = msg.get("d")
             probe = {"mode": "pvp", "vs": {"winner": 0, "duration": 1.0,
                                            "players": [data, data]}}
             if isinstance(data, dict) and clean_vs(probe) is not None:
-                self.remote_data = data
+                if kind == "stats":
+                    self.remote_data = data
+                else:
+                    self.opp_live = data
         elif kind == "rematch":
             self.rematch_opp = True
         elif kind == "ready":
@@ -2100,25 +1975,34 @@ class NetMatch(VsMatch):
             if self.paused and self.pause_by == 0 and now - self.nudge_got_at > NET_NUDGE_COOLDOWN / 2:
                 self.nudge_got_at = now
                 self.nudged = True
-        elif kind == "pstats":
-            data = msg.get("d")
-            probe = {"mode": "pvp", "vs": {"winner": 0, "duration": 1.0,
-                                           "players": [data, data]}}
-            if isinstance(data, dict) and clean_vs(probe) is not None:
-                self.opp_live = data
         elif kind == "resume":
             if self.paused and self.pause_by == 1:
                 self.begin_resume()
 
 
 # --- UI helpers -------------------------------------------------------------
+class CachedFont:
+    """A system font that remembers what it rendered: most text is the same every
+    frame. The surfaces are shared, so never draw on one or change its alpha."""
+
+    def __init__(self, names, size, bold=False):
+        font = pygame.font.SysFont(names, size, bold=bold)
+        self.render = lru_cache(maxsize=2048)(font.render)
+        self.size = lru_cache(maxsize=8192)(font.size)
+        self.get_linesize = font.get_linesize
+
+
+get_font = lru_cache(maxsize=None)(CachedFont)
+
+
 class Fonts:
     def __init__(self):
-        self.title = pygame.font.SysFont("arial", 80, bold=True)
-        self.menu = pygame.font.SysFont("arial", 30, bold=True)
-        self.big = pygame.font.SysFont("arial", 44, bold=True)
-        self.normal = pygame.font.SysFont("arial", 22, bold=True)
-        self.small = pygame.font.SysFont("arial", 16, bold=True)
+        self.title = get_font("arial", 80, True)
+        self.menu = get_font("arial", 30, True)
+        self.big = get_font("arial", 44, True)
+        self.normal = get_font("arial", 22, True)
+        self.small = get_font("arial", 16, True)
+        self.tiny = get_font("arial", 12, True)
 
 
 class Toast:
@@ -2188,9 +2072,23 @@ class Drifters:
 
 
 # --- Drawing ----------------------------------------------------------------
+@lru_cache(maxsize=256)
+def block_sprite(color, size):
+    surf = pygame.Surface((size - 2, size - 2), pygame.SRCALPHA)
+    pygame.draw.rect(surf, color, surf.get_rect(), border_radius=max(2, size // 6))
+    return surf
+
+
 def draw_block(screen, color, x, y, size=CELL):
-    rect = pygame.Rect(x + 1, y + 1, size - 2, size - 2)
-    pygame.draw.rect(screen, color, rect, border_radius=max(2, size // 6))
+    screen.blit(block_sprite(color, size), (x + 1, y + 1))
+
+
+@lru_cache(maxsize=16)
+def veil(size, color):
+    """A see-through sheet that dims what is under it."""
+    surf = pygame.Surface(size, pygame.SRCALPHA)
+    surf.fill(color)
+    return surf
 
 
 def draw_mini_piece(screen, kind, box, cs=None):
@@ -2213,42 +2111,51 @@ def draw_panel_label(screen, font, text, x, y):
     screen.blit(font.render(text, True, DIM), (x, y))
 
 
-def blit_centered(screen, surf, cx, y):
+def centered_rect(w, h, cx, cy):
+    rect = pygame.Rect(0, 0, w, h)
+    rect.center = (cx, cy)
+    return rect
+
+
+def hit(rects, pos):
+    """Index of the rect under the mouse, or None."""
+    return next((i for i, rect in enumerate(rects) if rect.collidepoint(pos)), None)
+
+
+def button_column(specs, cx, y):
+    """[(label, action)] -> [(label, action, rect)], stacked from y down."""
+    return [(label, action, centered_rect(200, 40, cx, y + i * 46))
+            for i, (label, action) in enumerate(specs)]
+
+
+def blit_centered(screen, font, text, color, cx, y):
+    surf = font.render(text, True, color)
     screen.blit(surf, (cx - surf.get_width() // 2, y))
+
+
+def blit_text(screen, font, text, color, **anchor):
+    """Text placed by any Rect attribute, e.g. center=box.center."""
+    surf = font.render(text, True, color)
+    screen.blit(surf, surf.get_rect(**anchor))
+
+
+def draw_box(screen, rect, fill, border, width=2, radius=8):
+    pygame.draw.rect(screen, fill, rect, border_radius=radius)
+    pygame.draw.rect(screen, border, rect, width, border_radius=radius)
+
+
+def draw_buttons(screen, fonts, buttons, cursor):
+    """[(label, action, rect)]; the highlight follows the keyboard or the mouse."""
+    for i, (label, _, rect) in enumerate(buttons):
+        focused = i == cursor
+        draw_box(screen, rect, SELECT_BG if focused else BG, ACCENT if focused else BORDER)
+        blit_text(screen, fonts.normal, label, TEXT if focused else DIM, center=rect.center)
 
 
 def draw_game(screen, game, bindings, fonts, cursor=0):
     screen.fill(PANEL_BG)
 
-    # board checkerboard
-    for x in range(COLS):
-        for y in range(ROWS):
-            color = GRID_A if (x + y) % 2 == 0 else GRID_B
-            pygame.draw.rect(screen, color,
-                             (BOARD_X + x * CELL, y * CELL, CELL, CELL))
-
-    # settled blocks
-    for y, row in enumerate(game.board):
-        for x, color in enumerate(row):
-            if color:
-                draw_block(screen, color, BOARD_X + x * CELL, y * CELL)
-
-    if not game.game_over:
-        p = game.piece
-        # ghost piece
-        gy = game.ghost_y()
-        for cx, cy in p.cells:
-            rect = pygame.Rect(BOARD_X + (p.x + cx) * CELL + 2,
-                               (gy + cy) * CELL + 2, CELL - 4, CELL - 4)
-            pygame.draw.rect(screen, COLORS[p.kind], rect, 2, border_radius=5)
-        # active piece
-        for cx, cy in p.cells:
-            if p.y + cy >= 0:
-                draw_block(screen, COLORS[p.kind],
-                           BOARD_X + (p.x + cx) * CELL, (p.y + cy) * CELL)
-
-    pygame.draw.rect(screen, (50, 54, 66),
-                     (BOARD_X, 0, BOARD_W, BOARD_H), 2)
+    draw_board(screen, game, BOARD_X)
 
     # left panel: hold
     draw_panel_label(screen, fonts.normal, "HOLD", 20, 20)
@@ -2258,9 +2165,7 @@ def draw_game(screen, game, bindings, fonts, cursor=0):
         # dim the held piece when it can't be swapped this turn
         draw_mini_piece(screen, game.held, hold_box)
         if not game.can_hold:
-            shade = pygame.Surface(hold_box.size, pygame.SRCALPHA)
-            shade.fill((0, 0, 0, 140))
-            screen.blit(shade, hold_box.topleft)
+            screen.blit(veil(hold_box.size, (0, 0, 0, 140)), hold_box.topleft)
 
     # right panel: next pieces, then stats
     rx = BOARD_X + BOARD_W + 20
@@ -2280,9 +2185,7 @@ def draw_game(screen, game, bindings, fonts, cursor=0):
 
     # overlays
     if game.game_over or game.paused:
-        overlay = pygame.Surface((BOARD_W, BOARD_H), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 170))
-        screen.blit(overlay, (BOARD_X, 0))
+        screen.blit(veil((BOARD_W, BOARD_H), (0, 0, 0, 170)), (BOARD_X, 0))
         if game.game_over:
             title = "Game Over"
             lines = (["New High Score!"] if game.new_record else [])
@@ -2294,22 +2197,11 @@ def draw_game(screen, game, bindings, fonts, cursor=0):
                      if pause_keys else [])
             lines += ["Esc for menu", "Up/Down + Enter to choose"]
         cx = BOARD_X + BOARD_W // 2
-        blit_centered(screen, fonts.big.render(title, True, TEXT),
-                      cx, BOARD_H // 2 - 50)
+        blit_centered(screen, fonts.big, title, TEXT, cx, BOARD_H // 2 - 50)
         for i, line in enumerate(lines):
             color = ACCENT if line == "New High Score!" else DIM
-            blit_centered(screen, fonts.small.render(line, True, color),
-                          cx, BOARD_H // 2 + 10 + i * 24)
-        # the highlighted button follows the keyboard or the mouse (hovering
-        # moves the highlight), exactly like the main menu
-        for i, (label, _, rect) in enumerate(overlay_buttons(game)):
-            focused = i == cursor
-            pygame.draw.rect(screen, (34, 38, 50) if focused else BG, rect,
-                             border_radius=8)
-            pygame.draw.rect(screen, ACCENT if focused else (50, 54, 66), rect, 2,
-                             border_radius=8)
-            text = fonts.normal.render(label, True, TEXT if focused else DIM)
-            screen.blit(text, text.get_rect(center=rect.center))
+            blit_centered(screen, fonts.small, line, color, cx, BOARD_H // 2 + 10 + i * 24)
+        draw_buttons(screen, fonts, overlay_buttons(game), cursor)
 
 
 # --------------------------------------------------------------------------
@@ -2460,10 +2352,11 @@ def overview_from(data, over, title, new_record, best, history=False, note=None)
     }
 
 
-def overview_buttons(over, history=False, vs=False):
+def overview_buttons(ov):
     """Buttons under the overview: after game over, on the pause screen, or
     (history) a lone Back button."""
-    if history:
+    over, vs = ov["over"], ov.get("vs")
+    if ov["history"]:
         specs = [("Back", "back")]
     elif vs and over:
         specs = [("Rematch", "rematch"), ("Board", "board"), ("Menu", "menu")]
@@ -2479,15 +2372,13 @@ def overview_buttons(over, history=False, vs=False):
     buttons = []
     step, width = (190, 170) if len(specs) <= 3 else (152, 140)
     for i, (label, action) in enumerate(specs):
-        rect = pygame.Rect(0, 0, width, 34)
-        rect.center = (WIDTH // 2 + round((i - (len(specs) - 1) / 2) * step), 562)
+        rect = centered_rect(width, 34, WIDTH // 2 + round((i - (len(specs) - 1) / 2) * step), 562)
         buttons.append((label, action, rect))
     return buttons
 
 
 def draw_chart_panel(screen, fonts, rect, title, note=""):
-    pygame.draw.rect(screen, PANEL_BG, rect, border_radius=8)
-    pygame.draw.rect(screen, (40, 44, 56), rect, 1, border_radius=8)
+    draw_box(screen, rect, PANEL_BG, (40, 44, 56), 1)
     screen.blit(fonts.small.render(title, True, TEXT), (rect.x + 10, rect.y + 6))
     if note:
         n = fonts.small.render(note, True, DIM)
@@ -2523,8 +2414,7 @@ def draw_overview(screen, fonts, ov, cursor):
     if ov.get("vs"):
         return draw_vs_overview(screen, fonts, ov, cursor)
     screen.fill(BG)
-    blit_centered(screen, fonts.menu.render(f"{ov['title']} - Overview", True, TEXT),
-                  WIDTH // 2, 8)
+    blit_centered(screen, fonts.menu, f"{ov['title']} - Overview", TEXT, WIDTH // 2, 8)
     if ov["history"]:
         note = ((ov["note"], ACCENT) if ov["note"] == "Topped out" else (ov["note"], DIM))
     else:
@@ -2536,8 +2426,7 @@ def draw_overview(screen, fonts, ov, cursor):
     # stat cards, 6 per row
     for i, (label, value) in enumerate(ov["cards"]):
         rect = pygame.Rect(20 + (i % 6) * 101, OV_CARDS_Y[i // 6], 94, 44)
-        pygame.draw.rect(screen, PANEL_BG, rect, border_radius=8)
-        pygame.draw.rect(screen, (40, 44, 56), rect, 1, border_radius=8)
+        draw_box(screen, rect, PANEL_BG, (40, 44, 56), 1)
         screen.blit(fonts.small.render(label, True, DIM), (rect.x + 8, rect.y + 4))
         screen.blit(fonts.normal.render(value, True, TEXT), (rect.x + 8, rect.y + 20))
 
@@ -2546,12 +2435,11 @@ def draw_overview(screen, fonts, ov, cursor):
     if not ov["detail"]:
         rect = pygame.Rect(20, 146, 600, 386)
         draw_chart_panel(screen, fonts, rect, "Charts")
-        blit_centered(screen, fonts.normal.render(
-            "No chart data for this game.", True, TEXT), WIDTH // 2, 310)
-        blit_centered(screen, fonts.small.render(
-            "It was saved by an older version, which kept only the summary.",
-            True, DIM), WIDTH // 2, 344)
-        draw_overview_buttons(screen, fonts, ov, cursor)
+        blit_centered(screen, fonts.normal, "No chart data for this game.", TEXT, WIDTH // 2, 310)
+        blit_centered(screen, fonts.small,
+                      "It was saved by an older version, which kept only the summary.", DIM,
+                      WIDTH // 2, 344)
+        draw_buttons(screen, fonts, overview_buttons(ov), cursor)
         return
 
     # chart 1: score over time
@@ -2636,17 +2524,7 @@ def draw_overview(screen, fonts, ov, cursor):
         box.center = (int(x + (slot - 12) / 2), plot.bottom + 12)
         draw_mini_piece(screen, kind, box, cs=8)
 
-    draw_overview_buttons(screen, fonts, ov, cursor)
-
-
-def draw_overview_buttons(screen, fonts, ov, cursor):
-    for i, (label, _, rect) in enumerate(overview_buttons(ov["over"], ov["history"], ov.get("vs"))):
-        focused = i == cursor
-        pygame.draw.rect(screen, (34, 38, 50) if focused else BG, rect, border_radius=8)
-        pygame.draw.rect(screen, ACCENT if focused else (50, 54, 66), rect,
-                         2, border_radius=8)
-        text = fonts.normal.render(label, True, TEXT if focused else DIM)
-        screen.blit(text, text.get_rect(center=rect.center))
+    draw_buttons(screen, fonts, overview_buttons(ov), cursor)
 
 
 # --------------------------------------------------------------------------
@@ -2654,26 +2532,18 @@ def draw_overview_buttons(screen, fonts, ov, cursor):
 # --------------------------------------------------------------------------
 def vs_forfeit_rect():
     """The mouse way to give up an online match (also Esc, twice)."""
-    rect = pygame.Rect(0, 0, 170, 32)
-    rect.center = (VS_W // 2, 556)
-    return rect
+    return centered_rect(170, 32, VS_W // 2, 556)
 
 
 def vs_buttons(match):
     """Buttons on the finished-match card: [(label, action, rect)]. (Pausing
     shows the stats overview with Resume / Restart / Menu, like solo play.)"""
+    specs = []
     if match.over:
         specs = [("Rematch", "rematch"), ("Stats", "stats"), ("Menu", "menu")]
         if match.net and match.session.closed:
             specs = specs[1:]            # nobody to rematch
-    else:
-        return []
-    buttons = []
-    for i, (label, action) in enumerate(specs):
-        rect = pygame.Rect(0, 0, 200, 40)
-        rect.center = (VS_W // 2, 330 + i * 46)
-        buttons.append((label, action, rect))
-    return buttons
+    return button_column(specs, VS_W // 2, 330)
 
 
 def vs_hint(bindings, prefix):
@@ -2724,15 +2594,6 @@ def key_assignments(match, bindings):
     return out
 
 
-_KEY_CAP_FONT = []
-
-
-def key_cap_font():
-    if not _KEY_CAP_FONT:
-        _KEY_CAP_FONT.append(pygame.font.SysFont("arial", 12, bold=True))
-    return _KEY_CAP_FONT[0]
-
-
 def draw_keyboard(screen, fonts, x0, y0, assigned, unit=40):
     """Draw the cropped keyboard with each player's keys filled in their colour.
     Returns the assigned keys that aren't on this keyboard."""
@@ -2746,15 +2607,12 @@ def draw_keyboard(screen, fonts, x0, y0, assigned, unit=40):
             pygame.draw.rect(screen, color, rect, border_radius=6)
             text = users[0][0] if len(users) == 1 else "*"
             # two lines: which key it is (small, on top) and what it does (below)
-            tiny = key_cap_font()
-            cap = tiny.render(label, True, (14, 16, 22))
-            screen.blit(cap, cap.get_rect(midtop=(rect.centerx, rect.y + 3)))
-            surf = fonts.small.render(text, True, (14, 16, 22))
-            screen.blit(surf, surf.get_rect(midbottom=(rect.centerx, rect.bottom - 2)))
+            blit_text(screen, fonts.tiny, label, (14, 16, 22), midtop=(rect.centerx, rect.y + 3))
+            blit_text(screen, fonts.small, text, (14, 16, 22),
+                      midbottom=(rect.centerx, rect.bottom - 2))
             continue
         else:
-            pygame.draw.rect(screen, (28, 31, 40), rect, border_radius=6)
-            pygame.draw.rect(screen, (50, 54, 66), rect, 1, border_radius=6)
+            draw_box(screen, rect, (28, 31, 40), BORDER, 1, 6)
             surf = fonts.small.render(label, True, (84, 88, 100))
         screen.blit(surf, surf.get_rect(center=rect.center))
     return [k for k in assigned if k not in shown]
@@ -2765,32 +2623,25 @@ def vs_ready_buttons(match):
     boards = [i for i in match.humans if not (match.net and i == 1)]
     out = []
     for n, i in enumerate(boards):
-        rect = pygame.Rect(0, 0, 230, 44)
-        rect.center = (VS_W // 2 + round((n - (len(boards) - 1) / 2) * 250), 438)
+        rect = centered_rect(230, 44, VS_W // 2 + round((n - (len(boards) - 1) / 2) * 250), 438)
         out.append((f"{match.label(i)}: Ready", i, rect))
     return out
 
 
 def vs_pause_rect():
-    rect = pygame.Rect(0, 0, 170, 32)
-    rect.center = (VS_W // 2, 516)
-    return rect
+    return centered_rect(170, 32, VS_W // 2, 516)
 
 
 def draw_ready_screen(screen, fonts, match, bindings):
     """Before every match: your keys on a keyboard, and a ready check."""
     cx = VS_W // 2
-    shade = pygame.Surface((VS_W, HEIGHT), pygame.SRCALPHA)
-    shade.fill((0, 0, 0, 170))
-    screen.blit(shade, (0, 0))
-    card = pygame.Rect(0, 0, 880, 552)
-    card.center = (cx, HEIGHT // 2)
-    pygame.draw.rect(screen, (14, 16, 22), card, border_radius=14)
-    pygame.draw.rect(screen, (50, 54, 66), card, 2, border_radius=14)
-    blit_centered(screen, fonts.big.render("Get ready", True, TEXT), cx, card.y + 14)
-    blit_centered(screen, fonts.small.render(
-        "Everyone presses their hard drop key (or clicks Ready), then a 3 second countdown starts.",
-        True, DIM), cx, card.y + 70)
+    screen.blit(veil((VS_W, HEIGHT), (0, 0, 0, 170)), (0, 0))
+    card = centered_rect(880, 552, cx, HEIGHT // 2)
+    draw_box(screen, card, (14, 16, 22), BORDER, 2, 14)
+    blit_centered(screen, fonts.big, "Get ready", TEXT, cx, card.y + 14)
+    blit_centered(screen, fonts.small,
+                  "Everyone presses their hard drop key (or clicks Ready), then a 3 second countdown starts.",
+                  DIM, cx, card.y + 70)
     assigned = key_assignments(match, bindings)
     unit = 40
     x0 = cx - round(18.5 * unit) // 2
@@ -2801,35 +2652,39 @@ def draw_ready_screen(screen, fonts, match, bindings):
         if match.net and i == 1:
             continue
         prefix = "" if match.solo_keys else f"p{i + 1}_"
-        blit_centered(screen, fonts.small.render(
-            f"{match.label(i)}:  " + vs_hint(bindings, prefix), True, VS_COLORS[i]), cx, y)
+        blit_centered(screen, fonts.small, f"{match.label(i)}:  " + vs_hint(bindings, prefix),
+                      VS_COLORS[i], cx, y)
         y += 24
     rl = fit_text(fonts.small, rules_summary(match.rules), VS_W - 80)
-    blit_centered(screen, fonts.small.render(rl, True, DIM if match.rules == RULE_DEFAULTS else WARN),
-                  cx, 396)
+    blit_centered(screen, fonts.small, rl, DIM if match.rules == RULE_DEFAULTS else WARN, cx, 396)
     if extra:
         names = ", ".join(key_label(k) for k in extra)
-        blit_centered(screen, fonts.small.render(f"Also bound (not on this layout): {names}",
-                                                 True, DIM), cx, y)
+        blit_centered(screen, fonts.small, f"Also bound (not on this layout): {names}", DIM, cx, y)
     for label, i, rect in vs_ready_buttons(match):
         done = match.ready[i]
-        pygame.draw.rect(screen, (30, 60, 40) if done else (34, 38, 50), rect, border_radius=8)
-        pygame.draw.rect(screen, (90, 200, 120) if done else VS_COLORS[i], rect, 2,
-                         border_radius=8)
-        text = fonts.normal.render("READY!" if done else label, True,
-                                   (150, 235, 170) if done else TEXT)
-        screen.blit(text, text.get_rect(center=rect.center))
+        draw_box(screen, rect, (30, 60, 40) if done else SELECT_BG,
+                 (90, 200, 120) if done else VS_COLORS[i])
+        blit_text(screen, fonts.normal, "READY!" if done else label,
+                  (150, 235, 170) if done else TEXT, center=rect.center)
     waiting_on = [match.label(i) for i in (0, 1) if not match.ready[i]]
     status = (f"Waiting for {' and '.join(waiting_on)}..." if waiting_on else "Starting...")
-    blit_centered(screen, fonts.small.render(status, True, WARN), cx, card.y + 478)
-    blit_centered(screen, fonts.small.render("Esc: leave", True, DIM), cx, card.y + 514)
+    blit_centered(screen, fonts.small, status, WARN, cx, card.y + 478)
+    blit_centered(screen, fonts.small, "Esc: leave", DIM, cx, card.y + 514)
 
 
-def draw_vs_board(screen, game, x0):
+@lru_cache(maxsize=1)
+def board_background():
+    surf = pygame.Surface((BOARD_W, BOARD_H))
     for x in range(COLS):
         for y in range(ROWS):
-            color = GRID_A if (x + y) % 2 == 0 else GRID_B
-            pygame.draw.rect(screen, color, (x0 + x * CELL, y * CELL, CELL, CELL))
+            pygame.draw.rect(surf, GRID_A if (x + y) % 2 == 0 else GRID_B,
+                             (x * CELL, y * CELL, CELL, CELL))
+    return surf
+
+
+def draw_board(screen, game, x0):
+    """One board: checkerboard, settled blocks, ghost, falling piece and frame."""
+    screen.blit(board_background(), (x0, 0))
     for y, row in enumerate(game.board):
         for x, color in enumerate(row):
             if color:
@@ -2845,14 +2700,14 @@ def draw_vs_board(screen, game, x0):
             if p.y + cy >= 0:
                 draw_block(screen, COLORS[p.kind], x0 + (p.x + cx) * CELL,
                            (p.y + cy) * CELL)
-    pygame.draw.rect(screen, (50, 54, 66), (x0, 0, BOARD_W, BOARD_H), 2)
+    pygame.draw.rect(screen, BORDER, (x0, 0, BOARD_W, BOARD_H), 2)
 
 
 def draw_vs(screen, match, bindings, fonts, cursor=0):
     screen.fill(PANEL_BG)
     for i, game in enumerate(match.players):
         slot, color = VS_SLOTS[i], VS_COLORS[i]
-        draw_vs_board(screen, game, slot["board"])
+        draw_board(screen, game, slot["board"])
 
         # incoming garbage: one red segment per queued row, filling from the floor
         pygame.draw.rect(screen, BG, (slot["meter"], 0, VS_METER_W, BOARD_H))
@@ -2877,9 +2732,7 @@ def draw_vs(screen, match, bindings, fonts, cursor=0):
         if game.held:
             draw_mini_piece(screen, game.held, box, cs=18)
             if not game.can_hold:
-                shade = pygame.Surface(box.size, pygame.SRCALPHA)
-                shade.fill((0, 0, 0, 140))
-                screen.blit(shade, box.topleft)
+                screen.blit(veil(box.size, (0, 0, 0, 140)), box.topleft)
         sy = 152
         for label, value in (("SCORE", f"{game.score:,}"), ("LINES", game.lines),
                              ("SENT", game.sent), ("RECEIVED", game.received)):
@@ -2919,60 +2772,43 @@ def draw_vs(screen, match, bindings, fonts, cursor=0):
     if not match.over and not match.before_start:
         rect = vs_pause_rect()
         label = (f"Pause ({match.pauses_left()})" if match.net else "Pause")
-        pygame.draw.rect(screen, BG, rect, border_radius=8)
-        pygame.draw.rect(screen, (50, 54, 66), rect, 2, border_radius=8)
+        draw_box(screen, rect, BG, BORDER)
         text = fonts.small.render(label, True, DIM)
         screen.blit(text, text.get_rect(center=rect.center))
     if match.net and not match.over:
         rect = vs_forfeit_rect()
         armed = time.monotonic() < match.forfeit_until
-        pygame.draw.rect(screen, (64, 26, 32) if armed else BG, rect, border_radius=8)
-        pygame.draw.rect(screen, DANGER if armed else (50, 54, 66), rect, 2, border_radius=8)
+        draw_box(screen, rect, (64, 26, 32) if armed else BG, DANGER if armed else BORDER)
         label = fonts.small.render("Click again to forfeit" if armed else "Forfeit",
                                    True, TEXT if armed else DIM)
         screen.blit(label, label.get_rect(center=rect.center))
     if match.waiting and not match.over:
         draw_ready_screen(screen, fonts, match, bindings)
-    elif match.start_in > 0 and not match.paused:
-        shade = pygame.Surface((VS_W, HEIGHT), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 150))
-        screen.blit(shade, (0, 0))
-        blit_centered(screen, fonts.title.render(
-            str(math.ceil(match.start_in)), True, TEXT), cx, 330)
-        blit_centered(screen, fonts.small.render("Get ready...", True, DIM), cx, 430)
-    elif match.resume_in > 0 and not match.over:
-        shade = pygame.Surface((VS_W, HEIGHT), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 150))
-        screen.blit(shade, (0, 0))
-        blit_centered(screen, fonts.title.render(
-            str(math.ceil(match.resume_in)), True, TEXT), cx, 330)
-        blit_centered(screen, fonts.small.render("Resuming...", True, DIM), cx, 430)
+    elif (match.start_in > 0 and not match.paused) or (match.resume_in > 0 and not match.over):
+        starting = match.start_in > 0 and not match.paused
+        screen.blit(veil((VS_W, HEIGHT), (0, 0, 0, 150)), (0, 0))
+        blit_centered(screen, fonts.title,
+                      str(math.ceil(match.start_in if starting else match.resume_in)), TEXT, cx, 330)
+        blit_centered(screen, fonts.small, "Get ready..." if starting else "Resuming...", DIM, cx, 430)
     elif match.net and match.paused and match.pause_by == 1 and not match.over:
-        panel = pygame.Rect(0, 0, 380, 170)
-        panel.center = (cx, 300)
-        pygame.draw.rect(screen, (14, 16, 22), panel, border_radius=14)
-        pygame.draw.rect(screen, (50, 54, 66), panel, 2, border_radius=14)
-        blit_centered(screen, fonts.normal.render(
-            fit_text(fonts.normal, f"{match.names[1]} paused", 350), True, VS_COLORS[1]),
-            cx, 238)
-        blit_centered(screen, fonts.small.render(
-            f"They have {match.opp_pauses} pause{'s' if match.opp_pauses != 1 else ''} left",
-            True, DIM), cx, 280)
-        blit_centered(screen, fonts.small.render(
-            "A 3 second countdown follows when they resume.", True, DIM), cx, 306)
+        panel = centered_rect(380, 170, cx, 300)
+        draw_box(screen, panel, (14, 16, 22), BORDER, 2, 14)
+        blit_centered(screen, fonts.normal, fit_text(fonts.normal, f"{match.names[1]} paused", 350),
+                      VS_COLORS[1], cx, 238)
+        blit_centered(screen, fonts.small,
+                      f"They have {match.opp_pauses} pause{'s' if match.opp_pauses != 1 else ''} left",
+                      DIM, cx, 280)
+        blit_centered(screen, fonts.small, "A 3 second countdown follows when they resume.", DIM,
+                      cx, 306)
     if match.over:
-        shade = pygame.Surface((VS_W, HEIGHT), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 170))
-        screen.blit(shade, (0, 0))
+        screen.blit(veil((VS_W, HEIGHT), (0, 0, 0, 170)), (0, 0))
         title = match.winner_text
         color = VS_COLORS[match.winner - 1] if match.winner else TEXT
         lines = ["R: rematch    Esc: menu"]
         panel = pygame.Rect(0, 0, 360, 330)     # a solid card so the text never
         panel.center = (cx, 300)                # lands on the side panels behind it
-        pygame.draw.rect(screen, (14, 16, 22), panel, border_radius=14)
-        pygame.draw.rect(screen, (50, 54, 66), panel, 2, border_radius=14)
-        blit_centered(screen, fonts.big.render(fit_text(fonts.big, title, 330), True, color),
-                      cx, 160)
+        draw_box(screen, panel, (14, 16, 22), BORDER, 2, 14)
+        blit_centered(screen, fonts.big, fit_text(fonts.big, title, 330), color, cx, 160)
         if match.net:
             if match.rematch_me:
                 lines = [f"Waiting for {match.names[1]}..."]
@@ -2981,14 +2817,8 @@ def draw_vs(screen, match, bindings, fonts, cursor=0):
             elif match.session.closed:
                 lines = ["Opponent disconnected"]
         for i, line in enumerate(lines):
-            blit_centered(screen, fonts.small.render(line, True, DIM), cx, 256 + i * 24)
-        for i, (label, _, rect) in enumerate(vs_buttons(match)):
-            focused = i == cursor
-            pygame.draw.rect(screen, (34, 38, 50) if focused else BG, rect, border_radius=8)
-            pygame.draw.rect(screen, ACCENT if focused else (50, 54, 66), rect, 2,
-                             border_radius=8)
-            text = fonts.normal.render(label, True, TEXT if focused else DIM)
-            screen.blit(text, text.get_rect(center=rect.center))
+            blit_centered(screen, fonts.small, line, DIM, cx, 256 + i * 24)
+        draw_buttons(screen, fonts, vs_buttons(match), cursor)
 
 
 VS_STAT_ROWS = (
@@ -3084,11 +2914,10 @@ def draw_curves(screen, plot, curves, y_max):
 def draw_vs_overview(screen, fonts, ov, cursor):
     screen.fill(BG)
     if ov.get("title_color"):   # (paused online matches and online results)
-        blit_centered(screen, fonts.menu.render(fit_text(fonts.menu, ov["title"], 400), True,
-                                                ov["title_color"]), WIDTH // 2, 8)
-    else:
-        blit_centered(screen, fonts.menu.render(f"{ov['title']} - Overview", True, TEXT),
+        blit_centered(screen, fonts.menu, fit_text(fonts.menu, ov["title"], 400), ov["title_color"],
                       WIDTH // 2, 8)
+    else:
+        blit_centered(screen, fonts.menu, f"{ov['title']} - Overview", TEXT, WIDTH // 2, 8)
     winner = ov["winner"]
     n = fonts.small.render(ov["note"], True, VS_COLORS[winner - 1] if winner else DIM)
     screen.blit(n, (WIDTH - 20 - n.get_width(), 18))
@@ -3131,7 +2960,7 @@ def draw_vs_overview(screen, fonts, ov, cursor):
     draw_axes(screen, fonts, plot, duration, ROWS)
     draw_curves(screen, plot, [p["height_curve"] for p in ov["players"]], ROWS)
 
-    draw_overview_buttons(screen, fonts, ov, cursor)
+    draw_buttons(screen, fonts, overview_buttons(ov), cursor)
 
 
 # --------------------------------------------------------------------------
@@ -3468,7 +3297,7 @@ VS_TEXT, VS_DIM, VS_LINE_HL, VS_LIST_SEL = (204, 204, 204), (133, 133, 133), (40
 VS_BORDER = (24, 24, 24)
 VS_STATUS_DEBUG = (204, 102, 0)
 VS_WIDGET, VS_WIDGET_BORDER, VS_ACCENT = (37, 37, 38), (69, 69, 69), (4, 57, 94)
-VS_ERROR, VS_WARN, VS_INFO = (244, 71, 71), (205, 151, 49), (55, 148, 255)
+VS_ERROR, VS_WARN = (244, 71, 71), (205, 151, 49)
 BRACKET_COLORS = ((255, 215, 0), (218, 112, 214), (23, 159, 255))
 C_TYPE = C_CLS
 C_DECO = (220, 220, 170)
@@ -3646,8 +3475,6 @@ class EditorTab:
     """One open file: its text, cursor, highlight, undo history and the stream of
     generated code that hackertyping types out of."""
 
-    FILE_KIND = {".py": "py", ".md": "md", ".txt": "txt", ".gitignore": "cfg"}
-
     def __init__(self, name, folder="src", kind="py", prefill=True, diff_of=None):
         self.name, self.folder, self.kind = name, folder, kind
         self.dirty = False
@@ -3682,7 +3509,6 @@ class EditorTab:
         self.last_kind, self.run = None, 0
         self.popup = None                  # IntelliSense list
         self.layout = {"top": 0, "lh": 18, "rows": 20, "x0": 64, "y0": 70, "y1": 580, "rows_map": []}
-        self.cache = {}
         self._prob = (None, [])
         self._unused = (None, set())
 
@@ -3986,8 +3812,6 @@ class EditorTab:
                         start -= 1
             elif text[col - 1] in self.PAIRS and text[col:col + 1] == self.PAIRS[text[col - 1]]:
                 col += 1                                   # delete an empty pair together
-            elif not text[:col].strip() and col >= 4 and col % 4 == 0 and False:
-                start = col - 4
             self.set_text(line, text[:start] + text[col:])
             self.caret = (line, start)
         elif line > 0:                                     # join with the line above
@@ -4328,9 +4152,7 @@ class EditorTab:
         if not text:
             return 0, 0
 
-        def cls(ch):
-            return 0 if (ch.isalnum() or ch == "_") else 1 if ch.isspace() else 2
-
+        cls = EditorTab._kind
         c = min(col, len(text) - 1)
         kind = cls(text[c])
         same = lambda ch: cls(ch) == kind and (kind != 2 or ch == text[c])
@@ -4447,6 +4269,7 @@ class FakeEditor:
     SIDE_W, GUTTER, MINIMAP_W, SCROLL_W = 160, 54, 64, 10
     REPEAT_DELAY, REPEAT_EVERY = 0.4, 0.04     # held Backspace / Delete
     FONT_NAMES = "consolas,menlo,dejavusansmono,couriernew,monospace"
+    UI_FONT_NAMES = "segoeui,helveticaneue,arial,dejavusans"
     VIEWS = ("explorer", "search", "git", "run", "ext")
     _rec_shown = False
 
@@ -4521,12 +4344,12 @@ class FakeEditor:
     TERM_PLAN = ("python -m pytest -q", "git status", "ls", "python main.py", "git log --oneline",
                  "pip list", "git diff --stat", "python utils.py", "git branch")
 
-    def __init__(self, font):
-        self.font = font
+    def __init__(self):
         self.font_size = 15
-        self.ui = pygame.font.SysFont("segoeui,helveticaneue,arial,dejavusans", 12)
-        self.ui_bold = pygame.font.SysFont("segoeui,helveticaneue,arial,dejavusans", 12, bold=True)
-        self.small = pygame.font.SysFont("segoeui,helveticaneue,arial,dejavusans", 11)
+        self.font = get_font(self.FONT_NAMES, self.font_size)
+        self.ui = get_font(self.UI_FONT_NAMES, 12)
+        self.ui_bold = get_font(self.UI_FONT_NAMES, 12, True)
+        self.small = get_font(self.UI_FONT_NAMES, 11)
         self.files = {}
         self.tabs = [self.file_tab("main.py", "src")]
         self.active = 0
@@ -4548,6 +4371,7 @@ class FakeEditor:
         self.panel = None            # None = automatic (tall windows), else True / False
         self.panel_tab = "TERMINAL"
         self.minimap = True
+        self._minimap = (None, None)     # (what it shows, the drawn surface)
         self._w, self._h = 640, 600
         self.find = None
         self.pal = None
@@ -4585,16 +4409,6 @@ class FakeEditor:
     def tab(self):
         return self.tabs[self.active]
 
-    # compatibility with the older single-editor API
-    sel = property(lambda self: self.tab.sel)
-    caret = property(lambda self: self.tab.caret)
-    buf = property(lambda self: self.tab.buf)
-    pending = property(lambda self: self.tab.pending)
-    top = property(lambda self: self.tab.top)
-
-    def text(self, i):
-        return self.tab.text(i)
-
     def file_tab(self, name, folder):
         if name not in self.files:
             kind = "md" if name.endswith(".md") else "txt" if name.endswith(".txt") else \
@@ -4630,9 +4444,6 @@ class FakeEditor:
             self.notify("Do you want to install the recommended extensions for Python?",
                         "Install", 12000, "ext:GitLens")
 
-    def type_keys(self):
-        self.tab.type_keys()
-
     def backspace(self, word=False):
         self.tab.backspace(word)
         if self.typing:
@@ -4640,9 +4451,6 @@ class FakeEditor:
 
     def delete(self, word=False):
         self.tab.delete(word)
-
-    def select_all(self):
-        self.tab.select_all()
 
     def hold_delete(self, dt, backspace_down, delete_down, word=False):
         """Held Backspace / Delete repeat (typing never does)."""
@@ -4705,36 +4513,52 @@ class FakeEditor:
         self.active = (self.active + step) % len(self.tabs)
 
     # -- commands (menus, palette, shortcuts and the context menu all end up here) ----
+    SIMPLE_COMMANDS = {              # name: what it does to (editor, current tab)
+        "new": lambda e, tb: e.new_file(), "close": lambda e, tb: e.close_tab(),
+        "undo": lambda e, tb: tb.do_undo(), "redo": lambda e, tb: tb.do_redo(),
+        "all": lambda e, tb: tb.select_all(), "comment": lambda e, tb: tb.toggle_comment(),
+        "zoomin": lambda e, tb: e.zoom(1), "zoomout": lambda e, tb: e.zoom(-1),
+        "zoomreset": lambda e, tb: e.zoom(0),
+        "find": lambda e, tb: e.open_find(False), "replace": lambda e, tb: e.open_find(True),
+        "moveup": lambda e, tb: tb.move_lines(-1), "movedown": lambda e, tb: tb.move_lines(1),
+        "dup": lambda e, tb: tb.duplicate_lines(), "delline": lambda e, tb: tb.delete_lines(),
+        "selline": lambda e, tb: tb.select_line(),
+        "nextocc": lambda e, tb: tb.select_next_occurrence(),
+        "fold": lambda e, tb: tb.fold_at_caret(True), "unfold": lambda e, tb: tb.fold_at_caret(False),
+        "nexttab": lambda e, tb: e.next_tab(1), "prevtab": lambda e, tb: e.next_tab(-1),
+        "run": lambda e, tb: e.run_active(), "stop": lambda e, tb: e.stop_run(),
+        "format": lambda e, tb: e.notify("Formatted with Black (1 file changed)."),
+        "interp": lambda e, tb: e.notify("Selected interpreter: Python 3.12.1 64-bit ('.venv': venv)"),
+    }
+    PALETTES = {"palette": ">", "gotofile": "", "gotoline": ":"}       # the text each one opens with
+
     def run_command(self, name):
         tb = self.tab
         self.menu = self.sub = None
         if name is None:
             return
-        if name.startswith("note:"):
-            self.notify(name[5:])
-        elif name.startswith("open:"):
-            fname = name[5:]
-            folder = next((f for n, k, f in self.FILES if n == fname), "")
-            self.open_file(fname, folder)
-        elif name.startswith("ext:"):
-            self.exts.add(name[4:])
-            self.notify(f"Extension '{name[4:]}' was successfully installed.")
-        elif name == "new":
-            self.new_file()
+        kind, _, arg = name.partition(":")
+        if kind == "note":
+            self.notify(arg)
+        elif kind == "open":
+            self.open_file(arg, next((f for n, k, f in self.FILES if n == arg), ""))
+        elif kind == "ext":
+            self.exts.add(arg)
+            self.notify(f"Extension '{arg}' was successfully installed.")
+        elif name in self.SIMPLE_COMMANDS:
+            self.SIMPLE_COMMANDS[name](self, tb)
+        elif name in self.PALETTES:
+            self.pal = {"text": self.PALETTES[name], "idx": 0}
+        elif name.startswith("v_"):
+            self.show_view(name[2:])
         elif name == "save":
             tb.dirty = False
         elif name == "saveall":
             for t_ in self.tabs:
                 t_.dirty = False
-        elif name == "close":
-            self.close_tab()
         elif name == "closeall":
             self.tabs = [self.file_tab("main.py", "src")]
             self.active = 0
-        elif name == "undo":
-            tb.do_undo()
-        elif name == "redo":
-            tb.do_redo()
         elif name == "copy":
             self.clip = tb.selected_text() or self.clip
         elif name == "cut":
@@ -4744,18 +4568,12 @@ class FakeEditor:
         elif name == "paste":
             if self.clip:
                 tb.insert_text(self.clip, "paste")
-        elif name == "all":
-            tb.select_all()
         elif name == "sidebar":
             self.sidebar = not self.sidebar
         elif name == "panel":
             self.panel = not (self.panel_height(self._h) > 0)
         elif name == "minimap":
             self.minimap = not self.minimap
-        elif name in ("zoomin", "zoomout", "zoomreset"):
-            self.zoom({"zoomin": 1, "zoomout": -1, "zoomreset": 0}[name])
-        elif name.startswith("v_"):
-            self.show_view(name[2:])
         elif name == "problems":
             self.panel, self.panel_tab, self.term_focus = True, "PROBLEMS", False
         elif name == "terminal":
@@ -4763,52 +4581,10 @@ class FakeEditor:
             self.side_focus = None
         elif name == "clearterm":
             self.term_lines = []
-        elif name == "find":
-            self.open_find(False)
-        elif name == "replace":
-            self.open_find(True)
-        elif name == "palette":
-            self.pal = {"text": ">", "idx": 0}
-        elif name == "gotofile":
-            self.pal = {"text": "", "idx": 0}
-        elif name == "gotoline":
-            self.pal = {"text": ":", "idx": 0}
-        elif name == "comment":
-            tb.toggle_comment()
-        elif name == "moveup":
-            tb.move_lines(-1)
-        elif name == "movedown":
-            tb.move_lines(1)
-        elif name == "dup":
-            tb.duplicate_lines()
-        elif name == "delline":
-            tb.delete_lines()
-        elif name == "selline":
-            tb.select_line()
-        elif name == "nextocc":
-            tb.select_next_occurrence()
-        elif name == "fold":
-            tb.fold_at_caret(True)
-        elif name == "unfold":
-            tb.fold_at_caret(False)
-        elif name == "nexttab":
-            self.next_tab(1)
-        elif name == "prevtab":
-            self.next_tab(-1)
-        elif name == "run":
-            self.run_active()
-        elif name == "stop":
-            self.stop_run()
-        elif name == "format":
-            self.notify("Formatted with Black (1 file changed).")
-        elif name == "interp":
-            self.notify("Selected interpreter: Python 3.12.1 64-bit ('.venv': venv)")
 
     def zoom(self, step):
         self.font_size = 15 if step == 0 else max(9, min(30, self.font_size + step))
-        self.font = pygame.font.SysFont(self.FONT_NAMES, self.font_size)
-        for tb in list(self.files.values()) + self.tabs:
-            tb.cache = {}
+        self.font = get_font(self.FONT_NAMES, self.font_size)
 
     def show_view(self, name):
         if self.sidebar and self.view == name:
@@ -5053,7 +4829,7 @@ class FakeEditor:
         else:
             names = [(n, "-") for n, k, f in self.FILES if k == "file" and f == folder]
         d = datetime.now().strftime("%m/%d/%Y")
-        out = ["", f"    Directory: C:\\Users\\dev\\{'project' + ('\\' + folder if folder else '')}", "",
+        out = ["", "    Directory: C:\\Users\\dev\\" + "\\".join(["project"] + self.cwd), "",
                "Mode                 LastWriteTime         Length Name",
                "----                 -------------         ------ ----"]
         for name, kind in names:
@@ -5277,8 +5053,6 @@ class FakeEditor:
             if self.term_focus and key in (K.K_c, K.K_l) and self.panel_height(self._h):
                 self.term_key(key, uni, mods)
                 return
-            if (self.find and self.find["field"] and key in (K.K_v, K.K_a) and False):
-                pass
             if key in names:
                 self.run_command(names[key])
                 return
@@ -5309,7 +5083,7 @@ class FakeEditor:
         if key == K.K_F3 and self.find:
             self.find_step(-1 if shift else 1)
             return
-        if self.find and self.find_focus_keys(key, uni, mods):
+        if self.find and self.find_key(key, uni, mods):
             return
         if alt and not shift and key in (K.K_UP, K.K_DOWN):
             tb.move_lines(-1 if key == K.K_UP else 1)
@@ -5348,8 +5122,6 @@ class FakeEditor:
             tb.move(key, shift)                  # arrows etc. move the cursor in both modes
             tb.popup = None
             return
-        if key == K.K_SPACE and False:
-            pass
         if not self.typing:                      # hackertype: any other key types one character
             if key == K.K_ESCAPE or K.K_F1 <= key <= K.K_F12 or key in (
                     K.K_INSERT, K.K_PRINT, K.K_PAUSE, K.K_NUMLOCK, K.K_SCROLLOCK, K.K_LGUI, K.K_RGUI,
@@ -5376,9 +5148,6 @@ class FakeEditor:
             tb.update_popup()
             if uni == ".":
                 tb.update_popup(force=True)
-
-    def find_focus_keys(self, key, uni, mods):
-        return self.find_key(key, uni, mods)
 
     def side_key(self, key, uni, mods):
         """Typing into the Search box or the commit-message box. True when used."""
@@ -5866,8 +5635,7 @@ class FakeEditor:
         for (name, _), r_ in zip(self.MENUS, self.menu_rects()):
             if self.menu == name or (self.hover and r_.collidepoint(self.hover) and self.hover[1] < self.TITLE_H):
                 pygame.draw.rect(screen, (80, 80, 80), r_.inflate(-4, -8), border_radius=4)
-            t_ = ui.render(name, True, VS_TEXT)
-            screen.blit(t_, t_.get_rect(center=r_.center))
+            blit_text(screen, ui, name, VS_TEXT, center=r_.center)
         menus_end = self.menu_rects()[-1].right
         avail = w - menus_end - 130
         if avail > 120:
@@ -5875,10 +5643,9 @@ class FakeEditor:
             pill = pygame.Rect(menus_end + (w - menus_end - 100 - pw) // 2, 5, pw, self.TITLE_H - 10)
             R["pill"] = pill
             hot = self.hover and pill.collidepoint(self.hover)
-            pygame.draw.rect(screen, (70, 70, 70) if hot else (49, 49, 49), pill, border_radius=6)
-            pygame.draw.rect(screen, (90, 90, 90), pill, 1, border_radius=6)
-            t_ = ui.render(fit_text(ui, "project", pw - 30), True, (190, 190, 190))
-            screen.blit(t_, t_.get_rect(center=pill.center))
+            draw_box(screen, pill, (70, 70, 70) if hot else (49, 49, 49), (90, 90, 90), 1, 6)
+            blit_text(screen, ui, fit_text(ui, "project", pw - 30), (190, 190, 190),
+                      center=pill.center)
             pygame.draw.circle(screen, (170, 170, 170), (pill.x + 12, pill.centery - 1), 4, 1)
             pygame.draw.line(screen, (170, 170, 170), (pill.x + 15, pill.centery + 2), (pill.x + 18, pill.centery + 5))
         for k, glyph in enumerate(("-", "o", "x")):
@@ -5943,9 +5710,7 @@ class FakeEditor:
             status = self.git.get(tab.name)
             label = fit_text(ui, tab.name, r_.w - 62)
             col = (255, 255, 255) if active else (150, 150, 150)
-            if status and not active:
-                col = GIT_COLORS[status]
-            elif status:
+            if status:
                 col = GIT_COLORS[status]
             screen.blit(ui.render(label, True, col), (r_.x + 30, r_.y + 9))
             cx, cy = r_.right - 15, r_.centery
@@ -5999,17 +5764,16 @@ class FakeEditor:
 
     def draw_menu_box(self, screen, box, items):
         ui = self.ui
-        pygame.draw.rect(screen, (37, 37, 38), box)
-        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        draw_box(screen, box, VS_WIDGET, VS_WIDGET_BORDER, 1, -1)
         for k, item in enumerate(items):
             label, shortcut, cmd = item[0], item[1], item[2]
             row = pygame.Rect(box.x + 2, box.y + 4 + k * 24, box.w - 4, 24)
             if not label:
-                pygame.draw.line(screen, (69, 69, 69), (row.x + 6, row.centery), (row.right - 6, row.centery))
+                pygame.draw.line(screen, VS_WIDGET_BORDER, (row.x + 6, row.centery), (row.right - 6, row.centery))
                 continue
             sub = len(item) > 3
             if self.hover and row.collidepoint(self.hover):
-                pygame.draw.rect(screen, (4, 57, 94), row)
+                pygame.draw.rect(screen, VS_ACCENT, row)
             col = VS_TEXT if (cmd or sub) else (110, 110, 110)
             screen.blit(ui.render(label, True, col), (row.x + 22, row.y + 4))
             if sub:
@@ -6030,7 +5794,7 @@ class FakeEditor:
         hv = self.hover
         top = self.TITLE_H + 34
         if self.view == "explorer":
-            pygame.draw.rect(screen, (37, 37, 38), (sx, self.TITLE_H + 30, side, 24))
+            pygame.draw.rect(screen, VS_WIDGET, (sx, self.TITLE_H + 30, side, 24))
             screen.blit(self.ui_bold.render("v  PROJECT", True, (204, 204, 204)), (sx + 6, self.TITLE_H + 35))
             for r_, name, kind, folder in self.sidebar_rows(w):
                 active = kind == "file" and name == self.tab.name
@@ -6099,15 +5863,14 @@ class FakeEditor:
             btn = pygame.Rect(sx + 10, box.bottom + 6, side - 20, 26)
             pygame.draw.rect(screen, (14, 99, 156) if not (hv and btn.collidepoint(hv)) else (17, 119, 187),
                              btn, border_radius=3)
-            t_ = ui.render("Commit", True, (255, 255, 255))
-            screen.blit(t_, t_.get_rect(center=btn.center))
+            blit_text(screen, ui, "Commit", (255, 255, 255), center=btn.center)
             self.side_hits.append((btn, ("commit",)))
             y = btn.bottom + 12
             for title_, names in (("Staged Changes", [n for n in self.git if n in self.staged]),
                                   ("Changes", [n for n in self.git if n not in self.staged])):
                 if not names:
                     continue
-                pygame.draw.rect(screen, (37, 37, 38), (sx, y, side, 22))
+                pygame.draw.rect(screen, VS_WIDGET, (sx, y, side, 22))
                 screen.blit(self.ui_bold.render("v  " + title_, True, (204, 204, 204)), (sx + 6, y + 4))
                 screen.blit(small.render(str(len(names)), True, (230, 230, 230)), (sx + side - 22, y + 5))
                 y += 24
@@ -6120,8 +5883,8 @@ class FakeEditor:
                     self.text_at(screen, ui, n, VS_TEXT, sx + 30, y + 3, side - 90)
                     sg = pygame.Rect(row.right - 44, y + 2, 18, 18)
                     if hv and row.collidepoint(hv):
-                        t2 = ui.render("-" if n in self.staged else "+", True, (220, 220, 220))
-                        screen.blit(t2, t2.get_rect(center=sg.center))
+                        blit_text(screen, ui, "-" if n in self.staged else "+", (220, 220, 220),
+                                  center=sg.center)
                     screen.blit(ui.render(st, True, GIT_COLORS[st]), (row.right - 18, y + 3))
                     self.side_hits.append((sg, ("stage", n)))
                     self.side_hits.append((row, ("diff", n)))
@@ -6132,8 +5895,7 @@ class FakeEditor:
         elif self.view == "run":
             btn = pygame.Rect(sx + 10, top + 12, side - 20, 28)
             pygame.draw.rect(screen, (14, 99, 156), btn, border_radius=3)
-            t_ = ui.render("Run and Debug", True, (255, 255, 255))
-            screen.blit(t_, t_.get_rect(center=btn.center))
+            blit_text(screen, ui, "Run and Debug", (255, 255, 255), center=btn.center)
             self.side_hits.append((btn, ("run",)))
             y = btn.bottom + 14
             if self.running:
@@ -6171,15 +5933,13 @@ class FakeEditor:
                 else:
                     b = pygame.Rect(row.right - 54, y + 33, 46, 16)
                     pygame.draw.rect(screen, (14, 99, 156), b, border_radius=3)
-                    t_ = small.render("Install", True, (255, 255, 255))
-                    screen.blit(t_, t_.get_rect(center=b.center))
+                    blit_text(screen, small, "Install", (255, 255, 255), center=b.center)
                     self.side_hits.append((b, ("install", name)))
                 y += 54
         pygame.draw.line(screen, VS_BORDER, (sx + side - 1, self.TITLE_H), (sx + side - 1, h - self.STATUS_H))
 
     def input_box(self, screen, box, text, placeholder, focused):
-        pygame.draw.rect(screen, (60, 60, 60), box, border_radius=2)
-        pygame.draw.rect(screen, (0, 127, 212) if focused else (60, 60, 60), box, 1, border_radius=2)
+        draw_box(screen, box, (60, 60, 60), (0, 127, 212) if focused else (60, 60, 60), 1, 2)
         shown = text or placeholder
         col = (220, 220, 220) if text else (130, 130, 130)
         s_ = self.ui.render(fit_text(self.ui, shown, box.w - 12), True, col)
@@ -6254,8 +6014,7 @@ class FakeEditor:
         for i in vis:
             text = tb.text(i)
             if i == tb.caret[0] and not sel:
-                pygame.draw.rect(screen, VS_LINE_HL, (ex, y - 1, lay["ew"], lh))
-                pygame.draw.rect(screen, (58, 58, 58), (ex, y - 1, lay["ew"], lh), 1)
+                draw_box(screen, (ex, y - 1, lay["ew"], lh), VS_LINE_HL, (58, 58, 58), 1, -1)
             num_col = (200, 200, 200) if i == tb.caret[0] else (110, 110, 110)
             num = font.render(str(i + 1), True, num_col)
             screen.blit(num, (ex + self.GUTTER - 20 - num.get_width(), y))
@@ -6298,11 +6057,7 @@ class FakeEditor:
                 if part:
                     if dim:
                         color = (color[0] // 2 + 40, color[1] // 2 + 40, color[2] // 2 + 40)
-                    surf = tb.cache.get((part, color))
-                    if surf is None:
-                        surf = font.render(part, True, color)
-                        if len(tb.cache) < 2500:
-                            tb.cache[(part, color)] = surf
+                    surf = font.render(part, True, color)
                     screen.blit(surf, (x, y))
                     x += surf.get_width()
             p = probs.get(i)
@@ -6342,14 +6097,13 @@ class FakeEditor:
         box.x = min(box.x, w - box.w - 4)
         if box.bottom > self._h - 30:
             box.y = cursor_pos[1] - box.h
-        pygame.draw.rect(screen, (37, 37, 38), box)
-        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        draw_box(screen, box, VS_WIDGET, VS_WIDGET_BORDER, 1, -1)
         colors = {"function": (178, 129, 214), "class": (238, 156, 61), "keyword": (197, 134, 192),
                   "field": (117, 190, 255), "variable": (117, 190, 255)}
         for k, it in enumerate(items):
             row = pygame.Rect(box.x + 2, box.y + 2 + k * 22, box.w - 4, 22)
             if k == pop["idx"]:
-                pygame.draw.rect(screen, (4, 57, 94), row)
+                pygame.draw.rect(screen, VS_ACCENT, row)
             kind = kinds[k]
             pygame.draw.rect(screen, colors.get(kind, (117, 190, 255)), (row.x + 6, row.y + 6, 10, 10), 1)
             pre = ui.render(it[:len(pop["prefix"])], True, (24, 163, 255))
@@ -6363,29 +6117,30 @@ class FakeEditor:
         if not lay["mm"]:
             return
         mm_x = w - lay["mm"] - self.SCROLL_W
-        pygame.draw.rect(screen, VS_EDITOR, (mm_x, lay["top"], lay["mm"] + self.SCROLL_W, lay["eh"]))
         total = len(tb.buf)
         per = 3
         fit = lay["eh"] // per
         start = 0 if total <= fit else max(0, min(total - fit, int(top / max(1, total - rows) * (total - fit))))
-        for k in range(start, min(total, start + fit)):
-            yy = lay["top"] + (k - start) * per
-            xx = mm_x + 4
-            for part, color in tb.tokens(k)[:14]:
-                if part.strip():
-                    pygame.draw.rect(screen, (color[0] * 3 // 5 + 20, color[1] * 3 // 5 + 20,
-                                              color[2] * 3 // 5 + 20),
-                                     (xx, yy, max(1, min(len(part), lay["mm"] - 4 - (xx - mm_x - 4))), 2))
-                xx += len(part)
-                if xx - mm_x > lay["mm"] - 4:
-                    break
-            if k in probs:
-                pygame.draw.rect(screen, VS_ERROR if probs[k][1] == "error" else VS_WARN,
-                                 (w - 3, yy, 3, 2))
+        key = (tb, tb.ver, total, tb.caret[0], start, lay["mm"], lay["eh"])
+        if self._minimap[0] != key:         # hundreds of tiny rects: redraw only on a change
+            surf = pygame.Surface((lay["mm"] + self.SCROLL_W, lay["eh"]))
+            surf.fill(VS_EDITOR)
+            for k in range(start, min(total, start + fit)):
+                yy, xx = (k - start) * per, 4
+                for part, color in tb.tokens(k)[:14]:
+                    if part.strip():
+                        pygame.draw.rect(surf, tuple(c * 3 // 5 + 20 for c in color),
+                                         (xx, yy, max(1, min(len(part), lay["mm"] - xx)), 2))
+                    xx += len(part)
+                    if xx > lay["mm"] - 4:
+                        break
+                if k in probs:
+                    pygame.draw.rect(surf, VS_ERROR if probs[k][1] == "error" else VS_WARN,
+                                     (surf.get_width() - 3, yy, 3, 2))
+            self._minimap = (key, surf)
+        screen.blit(self._minimap[1], (mm_x, lay["top"]))
         vy = lay["top"] + (top - start) * per
-        veil = pygame.Surface((lay["mm"], max(6, rows * per)), pygame.SRCALPHA)
-        veil.fill((200, 200, 200, 28))
-        screen.blit(veil, (mm_x, vy))
+        screen.blit(veil((lay["mm"], max(6, rows * per)), (200, 200, 200, 28)), (mm_x, vy))
 
     def draw_find(self, screen, w, h, lay):
         ui, f = self.ui, self.find
@@ -6393,8 +6148,7 @@ class FakeEditor:
         wd = 340
         rows = 2 if f["replace"] else 1
         box = pygame.Rect(w - lay["mm"] - self.SCROLL_W - wd - 14, lay["top"] + 4, wd, 8 + 28 * rows)
-        pygame.draw.rect(screen, (37, 37, 38), box)
-        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        draw_box(screen, box, VS_WIDGET, VS_WIDGET_BORDER, 1, -1)
         pygame.draw.rect(screen, (0, 122, 204), (box.x, box.y, 2, box.h))
         t_ = ui.render(">" if not f["replace"] else "v", True, (190, 190, 190))
         screen.blit(t_, (box.x + 7, box.y + 10))
@@ -6410,11 +6164,10 @@ class FakeEditor:
         for name, glyph in (("find_case", "Aa"), ("find_prev", "^"), ("find_next", "v"), ("find_close", "x")):
             r_ = pygame.Rect(bx, q.y + 2, 20, 20)
             if name == "find_case" and f["case"]:
-                pygame.draw.rect(screen, (4, 57, 94), r_, border_radius=3)
+                pygame.draw.rect(screen, VS_ACCENT, r_, border_radius=3)
             elif self.hover and r_.collidepoint(self.hover):
                 pygame.draw.rect(screen, (70, 70, 70), r_, border_radius=3)
-            g = self.small.render(glyph, True, (210, 210, 210))
-            screen.blit(g, g.get_rect(center=r_.center))
+            blit_text(screen, self.small, glyph, (210, 210, 210), center=r_.center)
             R[name] = r_
             bx += 21
         if f["replace"]:
@@ -6424,8 +6177,7 @@ class FakeEditor:
             for name, glyph, dx in (("find_one", "1", 8), ("find_all", "*", 36)):
                 r_ = pygame.Rect(rr.right + dx, rr.y + 2, 24, 20)
                 pygame.draw.rect(screen, (70, 70, 70), r_, border_radius=3)
-                g = self.small.render(glyph, True, (210, 210, 210))
-                screen.blit(g, g.get_rect(center=r_.center))
+                blit_text(screen, self.small, glyph, (210, 210, 210), center=r_.center)
                 R[name] = r_
 
     def draw_tooltip(self, screen, w, h, lay):
@@ -6457,8 +6209,7 @@ class FakeEditor:
         box = pygame.Rect(min(hv[0], w - ww - 6), hv[1] - 12 - 22 * len(lines), ww, 22 * len(lines) + 8)
         if box.y < lay["top"]:
             box.y = hv[1] + 22
-        pygame.draw.rect(screen, (37, 37, 38), box)
-        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        draw_box(screen, box, VS_WIDGET, VS_WIDGET_BORDER, 1, -1)
         for k, (t_, c_) in enumerate(lines):
             screen.blit(self.ui.render(t_, True, c_), (box.x + 10, box.y + 6 + k * 22))
 
@@ -6478,8 +6229,7 @@ class FakeEditor:
             lines.append(cur)
             ht = 20 + 18 * len(lines) + (30 if n["btn"] else 0)
             box = pygame.Rect(w - wd - 14, y - ht, wd, ht)
-            pygame.draw.rect(screen, (37, 37, 38), box)
-            pygame.draw.rect(screen, (69, 69, 69), box, 1)
+            draw_box(screen, box, VS_WIDGET, VS_WIDGET_BORDER, 1, -1)
             pygame.draw.circle(screen, (55, 148, 255), (box.x + 18, box.y + 20), 6, 1)
             for k, ln in enumerate(lines):
                 screen.blit(ui.render(ln, True, (204, 204, 204)), (box.x + 34, box.y + 11 + k * 18))
@@ -6487,8 +6237,7 @@ class FakeEditor:
             if n["btn"]:
                 b = pygame.Rect(box.x + 34, box.bottom - 32, ui.size(n["btn"])[0] + 24, 22)
                 pygame.draw.rect(screen, (14, 99, 156), b, border_radius=2)
-                t_ = ui.render(n["btn"], True, (255, 255, 255))
-                screen.blit(t_, t_.get_rect(center=b.center))
+                blit_text(screen, ui, n["btn"], (255, 255, 255), center=b.center)
                 self.rects[("notebtn", id(n))] = b
             y = box.y - 8
 
@@ -6502,11 +6251,9 @@ class FakeEditor:
         box = pygame.Rect(box_x, top, wd, ht)
         self.rects["pal"] = box
         self.rects["pal_list_y"] = top + 40
-        pygame.draw.rect(screen, (37, 37, 38), box)
-        pygame.draw.rect(screen, (69, 69, 69), box, 1)
+        draw_box(screen, box, VS_WIDGET, VS_WIDGET_BORDER, 1, -1)
         inp = pygame.Rect(box.x + 6, box.y + 6, wd - 12, 26)
-        pygame.draw.rect(screen, (60, 60, 60), inp)
-        pygame.draw.rect(screen, (0, 127, 212), inp, 1)
+        draw_box(screen, inp, (60, 60, 60), (0, 127, 212), 1, -1)
         text = self.pal["text"]
         screen.blit(ui.render(text, True, (230, 230, 230)), (inp.x + 6, inp.y + 6))
         if (self.t // 500) % 2 == 0:
@@ -6519,7 +6266,7 @@ class FakeEditor:
             label, detail, _, pos_ = item
             row = pygame.Rect(box.x + 2, top + 40 + k * 24, wd - 4, 24)
             if k == idx:
-                pygame.draw.rect(screen, (4, 57, 94), row)
+                pygame.draw.rect(screen, VS_ACCENT, row)
             elif self.hover and row.collidepoint(self.hover):
                 pygame.draw.rect(screen, (42, 45, 46), row)
             x = row.x + 10
@@ -6620,9 +6367,7 @@ class FakeEditor:
             s_ = ui.render(text, True, white)
             r_ = pygame.Rect(x - 6, y, s_.get_width() + 12, self.STATUS_H)
             if self.hover and r_.collidepoint(self.hover):
-                pygame.draw.rect(screen, (255, 255, 255, 40) if False else (255, 255, 255), r_, 0)
-                pygame.draw.rect(screen, VS_STATUS_DEBUG if self.running else VS_STATUS, r_.inflate(-1, -1), 0)
-                pygame.draw.rect(screen, (60, 150, 220) if not self.running else (230, 130, 30), r_, 0)
+                pygame.draw.rect(screen, (60, 150, 220) if not self.running else (230, 130, 30), r_)
             screen.blit(s_, (x, y + 4))
             items.append((r_, cmd))
             return x + s_.get_width() + 12
@@ -6631,7 +6376,7 @@ class FakeEditor:
         pygame.draw.circle(screen, white, (14, h - 7), 3, 1)
         pygame.draw.line(screen, white, (14, h - 12), (14, h - 10))
         x = put_left("main*" if self.git else "main", "v_git", 24)
-        x = put_left("0 ↓ 1 ↑".replace("↓", "v").replace("↑", "^"), "note:Synchronizing changes...", x + 4)
+        x = put_left("0 v 1 ^", "note:Synchronizing changes...", x + 4)
         x = put_left(f"x {errs}   ! {warns}", "problems", x + 4)
         if self.running:
             put_left("Debugging: main.py", "stop", x + 4)
@@ -6688,15 +6433,11 @@ def net_wait_rect():
 
 
 def submenu_rect(i):
-    rect = pygame.Rect(0, 0, 500, 46)
-    rect.center = (WIDTH // 2, 250 + i * 54)
-    return rect
+    return centered_rect(500, 46, WIDTH // 2, 250 + i * 54)
 
 
 def menu_rect(i):
-    rect = pygame.Rect(0, 0, 280, 46)
-    rect.center = (WIDTH // 2, 250 + i * 54)
-    return rect
+    return centered_rect(280, 46, WIDTH // 2, 250 + i * 54)
 
 
 def settings_slot_rect(row, col):
@@ -6705,9 +6446,7 @@ def settings_slot_rect(row, col):
 
 def settings_button_rect(j):
     base = ROW_TOP + (len(ACTIONS) + 1) * ROW_H + 10  # one extra row: games remembered
-    rect = pygame.Rect(0, 0, 240, 32)
-    rect.center = (WIDTH // 2, base + j * BTN_GAP + 16)
-    return rect
+    return centered_rect(240, 32, WIDTH // 2, base + j * BTN_GAP + 16)
 
 
 def history_stepper_rect():
@@ -6724,9 +6463,7 @@ HISTORY_COLUMNS = (("When", 36, "left"), ("Score", 240, "right"),
 
 
 def history_back_rect():
-    rect = pygame.Rect(0, 0, 200, 34)
-    rect.center = (WIDTH // 2, 552)
-    return rect
+    return centered_rect(200, 34, WIDTH // 2, 552)
 
 
 # 2 player controls page: one key per player per action
@@ -6739,9 +6476,7 @@ def vk_slot_rect(row, col):
 
 
 def vk_button_rect(j):
-    rect = pygame.Rect(0, 0, 300, 32)
-    rect.center = (WIDTH // 2, ROW_TOP + len(VS_ACTIONS) * ROW_H + 70 + j * BTN_GAP + 16)
-    return rect
+    return centered_rect(300, 32, WIDTH // 2, ROW_TOP + len(VS_ACTIONS) * ROW_H + 70 + j * BTN_GAP + 16)
 
 
 def overlay_buttons(game):
@@ -6751,14 +6486,8 @@ def overlay_buttons(game):
     elif game.paused:
         specs = [("Resume", "resume"), ("Menu", "menu")]
     else:
-        return []
-    cx = BOARD_X + BOARD_W // 2
-    buttons = []
-    for i, (label, action) in enumerate(specs):
-        rect = pygame.Rect(0, 0, 200, 40)
-        rect.center = (cx, 416 + i * 46)
-        buttons.append((label, action, rect))
-    return buttons
+        specs = []
+    return button_column(specs, BOARD_X + BOARD_W // 2, 416)
 
 
 class App:
@@ -6768,11 +6497,11 @@ class App:
         # The window can be resized (or maximized). The game draws on a fixed-size
         # canvas that is scaled to fit; the decoy editor uses the whole window.
         self.logical = (WIDTH, HEIGHT)
-        self.window = pygame.display.set_mode(self.logical, getattr(pygame, "RESIZABLE", 0))
+        self.window = pygame.display.set_mode(self.logical, pygame.RESIZABLE)
         self.win_size_set = self.logical
         self.user_resized = False
         self.view = (0, 0, 1.0)              # canvas offset x, y and scale inside the window
-        self.screen = self.make_canvas() or self.window
+        self.screen = pygame.Surface(self.logical)
         self.clock = pygame.time.Clock()
         self.fonts = Fonts()
 
@@ -6788,9 +6517,7 @@ class App:
         self.settings_col = 0
         self.capturing = False       # waiting for a key to bind
 
-        self.held_dir = 0            # -1 left, +1 right, 0 none
-        self.das_timer = 0.0
-        self.soft_timer = 0.0
+        self.solo_input = PlayerInput()
 
         self.overlay_cursor = 0  # highlighted pause / game-over button
         self.overview = None
@@ -6829,8 +6556,6 @@ class App:
         self.wide = False            # window is the two-board size
 
         # decoy (boss) screen
-        self.mono = pygame.font.SysFont(
-            "consolas,menlo,dejavusansmono,couriernew,monospace", 15)
         self.hidden = False
         self.boss = None
         self.minimize_at = None   # when to minimize after the decoy has been drawn
@@ -6883,12 +6608,16 @@ class App:
             self.game_started = True
             self.over_shown = False
         self.game.paused = False
-        self.held_dir, self.das_timer, self.soft_timer = 0, 0.0, 0.0
+        self.reset_inputs()
         self.state = "playing"
-        if self.bindings.conflicts():
+        self.warn_conflicts()
+
+    def warn_conflicts(self, group="solo"):
+        if self.bindings.conflicts(group):
             self.toast.show("Conflicting keybinds",
-                            "Some keys trigger more than one action. "
-                            "You can change them in Settings.")
+                            "Some keys trigger more than one action. You can change them in Settings."
+                            if group == "solo" else "Some 2 player keys trigger more than one action. "
+                            "Fix them in Settings > 2 Player Controls.")
 
     # -- key handling -------------------------------------------------------
     def on_focus_lost(self):
@@ -6897,15 +6626,6 @@ class App:
         going behind it. (Resizing the window fires focus events too: ignored.)"""
         if not self.hidden and pygame.time.get_ticks() > self.grace_until:
             self.enter_hidden()
-
-    def pause_for_focus_loss(self):
-        """Clicking another window pauses a running game; nothing else happens.
-        (Online matches can't be paused, so they just keep going.)"""
-        if self.state == "playing" and not self.game.game_over:
-            self.game.paused = True
-        elif self.state == "vs" and self.vs and not self.vs.over and not self.vs.net:
-            self.vs.paused = True
-            self.vs_cursor = 0
 
     def enter_hidden(self):
         """Pause and swap the window for a decoy code editor."""
@@ -6918,10 +6638,8 @@ class App:
             self.vs.paused = True    # a 2 player match pauses too (online ones can't)
             self.vs_cursor = 0
         self.capturing = False
-        self.held_dir, self.das_timer, self.soft_timer = 0, 0.0, 0.0
-        for inp in self.vs_input:
-            inp.reset()
-        self.boss = FakeEditor(self.mono)  # fresh code every time
+        self.reset_inputs()
+        self.boss = FakeEditor()  # fresh code every time
         pygame.display.set_caption(BOSS_TITLE)
 
     def boss_key(self):
@@ -6947,14 +6665,10 @@ class App:
             if key in self.bindings.keys("boss") and key not in exit_keys:
                 self.boss_key()
                 return
-            modifiers = (pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LCTRL,
-                         pygame.K_RCTRL, pygame.K_LALT, pygame.K_RALT,
-                         pygame.K_CAPSLOCK)
             if key in exit_keys:
                 self.unhide()
-            elif not self.boss:
-                pass
-            elif key in modifiers:
+            elif key in (pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LCTRL, pygame.K_RCTRL,
+                         pygame.K_LALT, pygame.K_RALT, pygame.K_CAPSLOCK):
                 pass
             elif key in self.bindings.keys("typemode") and not pygame.key.get_mods() & pygame.KMOD_CTRL:
                 self.boss.typing = not self.boss.typing      # hackertype <-> real typing
@@ -6975,9 +6689,7 @@ class App:
                 self.live_backs = 0
                 if self.open_live_dev():
                     return
-        if self.state == "menu":
-            self.menu_key(key)
-        elif self.state == "settings":
+        if self.state == "settings":
             # hidden test menu: F9, or Backspace five times in a row
             self.back_presses = self.back_presses + 1 \
                 if key == pygame.K_BACKSPACE and not self.capturing else 0
@@ -6986,41 +6698,20 @@ class App:
                 self.open_dev_from_settings()
             else:
                 self.settings_key(key)
-        elif self.state == "dev":
-            self.dev_key(key)
-        elif self.state == "overview":
-            self.overview_key(key)
-        elif self.state == "history":
-            self.history_key(key)
-        elif self.state in ("mode", "mode2", "mode3", "mode4"):
-            self.submenu_key(key)
-        elif self.state == "vskeys":
-            self.vskeys_key(key)
-        elif self.state == "net":
-            self.net_key(key)
-        elif self.state == "rules":
-            self.rules_key(key)
         elif self.state == "net_wait":
             if key in (pygame.K_ESCAPE, pygame.K_BACKSPACE, *ENTER_KEYS):
                 self.net_cancel()
-        elif self.state == "vs":
-            self.vs_key(key)
+        elif self.state in self.SUBMENUS:
+            self.submenu_key(key)
         else:
-            self.game_key(key)
+            {"menu": self.menu_key, "dev": self.dev_key, "overview": self.overview_key,
+             "history": self.history_key, "vskeys": self.vskeys_key, "net": self.net_key,
+             "rules": self.rules_key, "vs": self.vs_key}.get(self.state, self.game_key)(key)
 
     def menu_activate(self, action):
-        if action == "resume":
-            self.begin_game(new=False)
-        elif action == "new":
-            self.open_mode()
-        elif action == "history":
-            self.open_history()
-        elif action == "settings":
-            self.open_settings()
-        elif action == "resume_vs":
-            self.resume_vs()
-        elif action == "quit":
-            self.quit()
+        {"resume": lambda: self.begin_game(new=False), "new": self.open_mode,
+         "history": self.open_history, "settings": self.open_settings,
+         "resume_vs": self.resume_vs, "quit": self.quit}[action]()
 
     def open_settings(self, from_pause=False):
         """Settings can be opened from the main menu or from a pause screen;
@@ -7084,14 +6775,6 @@ class App:
         elif text_row and len(self.last_unicode) == 1:
             self.net_type(self.last_unicode)
 
-    def net_click(self, pos):
-        for i in range(len(self.net_rows())):
-            if net_rect(i).collidepoint(pos):
-                self.net_row = i
-                if i >= self.NET_TEXT_ROWS:
-                    self.net_activate(i)
-                return
-
     # -- match rules page ------------------------------------------------------------
     def open_rules(self):
         self.rules_back = (self.state, self.sub_cursor, self.net_row)
@@ -7099,7 +6782,7 @@ class App:
         self.rules_row = 0
 
     def rules_close(self):
-        save_rules(self.rules)
+        save_setting("rules", clean_rules(self.rules))
         state, cursor, net_row = self.rules_back
         self.state = state
         if state == "net":
@@ -7134,58 +6817,44 @@ class App:
             self.rules_change(self.rules_row, -1)
         elif key in (pygame.K_RIGHT, pygame.K_d) and kind != "button":
             self.rules_change(self.rules_row, 1)
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        elif key in CONFIRM_KEYS:
             self.rules_change(self.rules_row, 1)
 
     def rules_click(self, pos):
-        for i in range(len(RULE_ROWS)):
-            if rules_rect(i).collidepoint(pos):
-                self.rules_row = i
-                box = rules_value_rect(i)
-                delta = -1 if (box.collidepoint(pos) and pos[0] < box.x + 44) else 1
-                self.rules_change(i, delta)
-                return
+        i = self.on_mouse_move(pos)
+        if i is not None:
+            box = rules_value_rect(i)
+            self.rules_change(i, -1 if box.collidepoint(pos) and pos[0] < box.x + 44 else 1)
 
     def draw_rules(self):
         s, f = self.screen, self.fonts
-        s.fill(BG)
-        self.drifters.draw(s)
-        blit_centered(s, f.big.render("Match rules", True, TEXT), WIDTH // 2, 18)
+        self.draw_page("Match rules")
         for i, (label, key, kind) in enumerate(RULE_ROWS):
             r_, sel = rules_rect(i), i == self.rules_row
             if sel:
-                pygame.draw.rect(s, (34, 38, 50), r_, border_radius=8)
-                pygame.draw.rect(s, ACCENT, r_, 2, border_radius=8)
+                draw_box(s, r_, SELECT_BG, ACCENT)
             col = TEXT if sel else DIM
             if kind == "button":
-                t = f.normal.render(label, True, col)
-                s.blit(t, t.get_rect(center=r_.center))
+                blit_text(s, f.normal, label, col, center=r_.center)
                 continue
-            t = f.normal.render(label, True, col)
-            s.blit(t, t.get_rect(midleft=(r_.x + 16, r_.centery)))
+            blit_text(s, f.normal, label, col, midleft=(r_.x + 16, r_.centery))
             box = rules_value_rect(i)
-            pygame.draw.rect(s, (28, 31, 40), box, border_radius=6)
-            pygame.draw.rect(s, ACCENT if sel else (50, 54, 66), box, 2 if sel else 1,
-                             border_radius=6)
+            draw_box(s, box, (28, 31, 40), ACCENT if sel else BORDER, 2 if sel else 1, 6)
             v = self.rules[key]
             text = (str(v) if kind == "step" else ("On" if v else "Off") if key == "cancel"
                     else ("Messy" if v else "One hole"))
             if kind == "step" and key != "cap":
                 text += " rows" if v != 1 else " row"
-            t = f.small.render(text, True, TEXT)
-            s.blit(t, t.get_rect(center=box.center))
+            blit_text(s, f.small, text, TEXT, center=box.center)
             for glyph, gx in (("<", box.x + 16), (">", box.right - 16)):
-                a_ = f.small.render(glyph, True, ACCENT if sel else DIM)
-                s.blit(a_, a_.get_rect(center=(gx, box.centery)))
-        blit_centered(s, f.small.render(
-            "Garbage is sent to the other player. Online, the host's rules apply to both.",
-            True, DIM), WIDTH // 2, HEIGHT - 70)
-        blit_centered(s, f.small.render(
-            "Up/Down to select, Left/Right or click < > to change, Esc: back",
-            True, DIM), WIDTH // 2, HEIGHT - 46)
+                blit_text(s, f.small, glyph, ACCENT if sel else DIM, center=(gx, box.centery))
+        self.draw_hint("Garbage is sent to the other player. Online, the host's rules apply to both.",
+                       HEIGHT - 70)
+        self.draw_hint("Up/Down to select, Left/Right or click < > to change, Esc: back",
+                       HEIGHT - 46)
 
     def net_leave(self):
-        save_net_settings(dict(self.net_cfg))
+        save_setting("net", self.net_cfg)
         self.state = "mode3"
         self.sub_cursor = 1
 
@@ -7218,7 +6887,7 @@ class App:
         except OSError as err:
             self.toast.show("Can't host on that port", err.strerror or str(err))
             return
-        save_net_settings(dict(self.net_cfg))
+        save_setting("net", self.net_cfg)
         session.addr = ", ".join(f"{ip}:{port}" for ip in lan_addresses())
         self.net = session
         self.state = "net_wait"
@@ -7234,7 +6903,7 @@ class App:
         if p is None:
             self.toast.show("Invalid port", "Use a number from 1024 to 65535.")
             return
-        save_net_settings(dict(self.net_cfg))
+        save_setting("net", self.net_cfg)
         session = NetSession("join", self.net_cfg["name"])
         session.connect(host, p)
         self.net = session
@@ -7265,14 +6934,10 @@ class App:
     def net_begin_match(self, seed, rules=None):
         self.vs_ai = self.vs_ai_left = None
         self.vs = NetMatch(self.net, seed, rules)
-        for inp in self.vs_input:
-            inp.reset()
+        self.reset_inputs()
         self.vs_cursor = 0
         self.state = "vs"
-        if self.bindings.conflicts():
-            self.toast.show("Conflicting keybinds",
-                            "Some keys trigger more than one action. "
-                            "You can change them in Settings.")
+        self.warn_conflicts()
 
     def net_pump(self, dt):
         s = self.net
@@ -7330,42 +6995,30 @@ class App:
             s.send({"t": "start", "seed": seed, "rules": self.rules})
             self.net_begin_match(seed, self.rules)
 
-    def net_rect_hint(self):
-        return None
-
     def draw_net(self):
         s, f = self.screen, self.fonts
-        s.fill(BG)
-        self.drifters.draw(s)
-        blit_centered(s, f.big.render("Online - LAN", True, TEXT), WIDTH // 2, 56)
-        blit_centered(s, f.small.render(
-            "One player hosts, the other joins with the host's IP. Same network.",
-            True, DIM), WIDTH // 2, 128)
+        self.draw_page("Online - LAN", 56)
+        self.draw_hint("One player hosts, the other joins with the host's IP. Same network.", 128)
         for i, (label, value) in enumerate(self.net_rows()):
             r, sel = net_rect(i), i == self.net_row
             if sel:
-                pygame.draw.rect(s, (34, 38, 50), r, border_radius=10)
-                pygame.draw.rect(s, ACCENT, r, 2, border_radius=10)
+                draw_box(s, r, SELECT_BG, ACCENT, 2, 10)
             col = TEXT if sel else DIM
             if i < self.NET_TEXT_ROWS:
-                lab = f.menu.render(label, True, col)
-                s.blit(lab, lab.get_rect(midleft=(r.x + 16, r.centery)))
+                blit_text(s, f.menu, label, col, midleft=(r.x + 16, r.centery))
                 shown = value + ("_" if sel and int(time.monotonic() * 2) % 2 == 0 else "")
                 if i == 2 and not value and not sel:
                     shown, vcol = "e.g. 192.168.1.20", (84, 88, 100)
                 else:
                     vcol = col
-                v = f.menu.render(fit_text(f.menu, shown, 250), True, vcol)
-                s.blit(v, v.get_rect(midright=(r.right - 16, r.centery)))
+                blit_text(s, f.menu, fit_text(f.menu, shown, 250), vcol,
+                          midright=(r.right - 16, r.centery))
             else:
-                txt = f.menu.render(label, True, col)
-                s.blit(txt, txt.get_rect(center=r.center))
-        blit_centered(s, f.small.render(
-            "Type to edit, Up/Down or Tab to move, Enter to confirm, Esc: back",
-            True, DIM), WIDTH // 2, HEIGHT - 70)
-        blit_centered(s, f.small.render(
-            "Host: leave Host IP empty. Join: type the host's IP (a:port works too).",
-            True, DIM), WIDTH // 2, HEIGHT - 44)
+                blit_text(s, f.menu, label, col, center=r.center)
+        self.draw_hint("Type to edit, Up/Down or Tab to move, Enter to confirm, Esc: back",
+                       HEIGHT - 70)
+        self.draw_hint("Host: leave Host IP empty. Join: type the host's IP (a:port works too).",
+                       HEIGHT - 44)
 
     def draw_net_wait(self):
         s, f = self.screen, self.fonts
@@ -7375,22 +7028,17 @@ class App:
         if sess is None:
             return
         if sess.role == "host":
-            blit_centered(s, f.big.render("Hosting", True, TEXT), WIDTH // 2, 120)
-            blit_centered(s, f.normal.render("Waiting for a player to join...", True, WARN),
-                          WIDTH // 2, 210)
-            blit_centered(s, f.small.render("Tell them to choose Join and enter:", True, DIM),
-                          WIDTH // 2, 270)
+            blit_centered(s, f.big, "Hosting", TEXT, WIDTH // 2, 120)
+            blit_centered(s, f.normal, "Waiting for a player to join...", WARN, WIDTH // 2, 210)
+            self.draw_hint("Tell them to choose Join and enter:", 270)
             for k, addr in enumerate(sess.addr.split(", ")[:4]):
-                blit_centered(s, f.menu.render(addr, True, TEXT), WIDTH // 2, 310 + k * 40)
+                blit_centered(s, f.menu, addr, TEXT, WIDTH // 2, 310 + k * 40)
         else:
-            blit_centered(s, f.big.render("Joining", True, TEXT), WIDTH // 2, 120)
-            blit_centered(s, f.normal.render(f"Connecting to {sess.addr}...", True, WARN),
-                          WIDTH // 2, 230)
+            blit_centered(s, f.big, "Joining", TEXT, WIDTH // 2, 120)
+            blit_centered(s, f.normal, f"Connecting to {sess.addr}...", WARN, WIDTH // 2, 230)
         rect = net_wait_rect()
-        pygame.draw.rect(s, (34, 38, 50), rect, border_radius=10)
-        pygame.draw.rect(s, ACCENT, rect, 2, border_radius=10)
-        txt = f.menu.render("Cancel", True, TEXT)
-        s.blit(txt, txt.get_rect(center=rect.center))
+        draw_box(s, rect, SELECT_BG, ACCENT, 2, 10)
+        blit_text(s, f.menu, "Cancel", TEXT, center=rect.center)
 
     # -- hidden test menus ---------------------------------------------------------
     #   solo: Settings > Backspace x5 (or F9 / click the title) - a CPU plays a solo game
@@ -7486,13 +7134,12 @@ class App:
     def dev_resume(self):
         if self.dev_mode == "live_solo":
             self.game.paused = False
-            self.held_dir, self.das_timer, self.soft_timer = 0, 0.0, 0.0
+            self.reset_inputs()
             self.state = "playing"
         else:
             if not self.vs.net:
                 self.vs.paused = False
-            for inp in self.vs_input:
-                inp.reset()
+            self.reset_inputs()
             self.vs_cursor = 0
             self.state = "vs"
 
@@ -7508,12 +7155,11 @@ class App:
                 self.solo_ai = AIController(level) if level else None
                 if level:
                     self.game.test = True    # CPU-played games never reach the records
-                self.held_dir, self.das_timer, self.soft_timer = 0, 0.0, 0.0
+                self.reset_inputs()
             else:
                 level = cycle[(cycle.index(self.vs.levels[row]) + d) % 4]
                 self.vs.set_level(row, level)
-                for inp in self.vs_input:
-                    inp.reset()
+                self.reset_inputs()
             return
         if self.dev_mode == "solo":
             if row == 0:
@@ -7552,59 +7198,48 @@ class App:
 
     def dev_key(self, key):
         n = len(self.dev_rows())
-        if key in (pygame.K_UP, pygame.K_w):
-            self.dev_row = (self.dev_row - 1) % n
-        elif key in (pygame.K_DOWN, pygame.K_s):
-            self.dev_row = (self.dev_row + 1) % n
+        if menu_step(key):
+            self.dev_row = (self.dev_row + menu_step(key)) % n
         elif key in (pygame.K_LEFT, pygame.K_a):
             self.dev_change(self.dev_row, -1)
         elif key in (pygame.K_RIGHT, pygame.K_d):
             self.dev_change(self.dev_row, 1)
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        elif key in CONFIRM_KEYS:
             self.dev_activate(self.dev_row)
         elif key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
             self.dev_back()
 
     def dev_click(self, pos, button):
-        for i in range(len(self.dev_rows())):
-            r = self.dev_rect(i)
-            if r.collidepoint(pos):
-                self.dev_row = i
-                if i < self.dev_cycle_rows() and (button == 3 or pos[0] < r.x + 60):
-                    self.dev_change(i, -1)
-                else:
-                    self.dev_activate(i)
-                return
+        i = hit([self.dev_rect(i) for i in range(len(self.dev_rows()))], pos)
+        if i is None:
+            return
+        self.dev_row = i
+        if i < self.dev_cycle_rows() and (button == 3 or pos[0] < self.dev_rect(i).x + 60):
+            self.dev_change(i, -1)
+        else:
+            self.dev_activate(i)
 
     def draw_dev(self):
         s, f = self.screen, self.fonts
-        s.fill(BG)
-        self.drifters.draw(s)
-        blit_centered(s, f.big.render("Test menu", True, TEXT), WIDTH // 2, 100)
-        blit_centered(s, f.small.render(
-            ("Swap who plays - applies at once. Esc resumes. Not saved to scores or History."
-             if self.dev_mode in self.LIVE_MODES else
-             "Pick a CPU level; it plays a solo game. Not saved to scores or History."
-             if self.dev_mode == "solo" else
-             "Pick who plays each board. Test matches aren't saved to History."),
-            True, DIM), WIDTH // 2, 176)
+        self.draw_page("Test menu", 100)
+        self.draw_hint("Swap who plays - applies at once. Esc resumes. Not saved to scores or History."
+                       if self.dev_mode in self.LIVE_MODES else
+                       "Pick a CPU level; it plays a solo game. Not saved to scores or History."
+                       if self.dev_mode == "solo" else
+                       "Pick who plays each board. Test matches aren't saved to History.", 176)
         for i, (label, value) in enumerate(self.dev_rows()):
             r, sel = self.dev_rect(i), i == self.dev_row
             if sel:
-                pygame.draw.rect(s, (34, 38, 50), r, border_radius=10)
-                pygame.draw.rect(s, ACCENT, r, 2, border_radius=10)
+                draw_box(s, r, SELECT_BG, ACCENT, 2, 10)
             col = TEXT if sel else DIM
             if value:
-                lab = f.menu.render(label, True, col)
-                s.blit(lab, lab.get_rect(midleft=(r.x + 20, r.centery)))
-                v = f.menu.render(f"<  {value}  >" if sel else value, True, col)
-                s.blit(v, v.get_rect(midright=(r.right - 20, r.centery)))
+                blit_text(s, f.menu, label, col, midleft=(r.x + 20, r.centery))
+                blit_text(s, f.menu, f"<  {value}  >" if sel else value, col,
+                          midright=(r.right - 20, r.centery))
             else:
-                txt = f.menu.render(label, True, col)
-                s.blit(txt, txt.get_rect(center=r.center))
-        blit_centered(s, f.small.render(
-            "Up/Down select, Left/Right change, Enter start, Esc back. Click works too.",
-            True, DIM), WIDTH // 2, HEIGHT - 70)
+                blit_text(s, f.menu, label, col, center=r.center)
+        self.draw_hint("Up/Down select, Left/Right change, Enter start, Esc back. Click works too.",
+                       HEIGHT - 70)
 
     def leave_settings(self):
         self.capturing = False
@@ -7617,18 +7252,15 @@ class App:
     def resume_vs(self):
         m = self.vs
         m.paused = False
-        for inp in self.vs_input:
-            inp.reset()
+        self.reset_inputs()
         self.vs_cursor = 0
         self.state = "vs"
 
     def menu_key(self, key):
         items = self.menu_items()
-        if key in (pygame.K_UP, pygame.K_w):
-            self.menu_cursor = (self.menu_cursor - 1) % len(items)
-        elif key in (pygame.K_DOWN, pygame.K_s):
-            self.menu_cursor = (self.menu_cursor + 1) % len(items)
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        if menu_step(key):
+            self.menu_cursor = (self.menu_cursor + menu_step(key)) % len(items)
+        elif key in CONFIRM_KEYS:
             self.menu_activate(items[self.menu_cursor][1])
         elif key == pygame.K_ESCAPE and items[0][1] in ("resume", "resume_vs"):
             self.menu_activate(items[0][1])
@@ -7653,7 +7285,7 @@ class App:
         elif key in (pygame.K_LEFT, pygame.K_RIGHT) and self.settings_row == n:
             step = 5 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1
             self.change_history_size(-step if key == pygame.K_LEFT else step)
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        elif key in CONFIRM_KEYS:
             if self.settings_row < n:
                 self.capturing = True
             elif self.settings_row > n:
@@ -7730,7 +7362,7 @@ class App:
         if size != self.history_size:
             self.history_size = size
             self.game.history_size = size
-            save_history_size(size)
+            save_setting("history_size", size)
 
     # -- history page -------------------------------------------------------
     def open_history(self):
@@ -7769,7 +7401,7 @@ class App:
     def history_key(self, key):
         if key == pygame.K_ESCAPE:
             self.go_menu(select="history")
-        elif key in (*ENTER_KEYS, pygame.K_SPACE):
+        elif key in CONFIRM_KEYS:
             if self.history_sel >= len(self.history_games):   # Back is focused
                 self.go_menu(select="history")
             else:
@@ -7801,16 +7433,6 @@ class App:
             return index
         return None
 
-    def game_click(self, pos, button):
-        game = self.game
-        if button != 1:
-            return
-        for i, (_, action, rect) in enumerate(overlay_buttons(game)):
-            if rect.collidepoint(pos):
-                self.overlay_cursor = i
-                self.overlay_activate(action)
-                return
-
     # -- post-game overview -------------------------------------------------
     def open_overview(self):
         self.overview = build_overview(self.game)
@@ -7824,12 +7446,11 @@ class App:
                 self.vs.resume_me()          # starts the 3 second countdown for both
             else:
                 self.vs.paused = False
-            for inp in self.vs_input:
-                inp.reset()
+            self.reset_inputs()
             self.state = "vs"
         elif action == "resume":
             game.paused = False
-            self.held_dir, self.das_timer, self.soft_timer = 0, 0.0, 0.0
+            self.reset_inputs()
             self.state = "playing"
         elif action == "rematch" or (action == "restart" and self.overview.get("vs")):
             self.restart_vs()
@@ -7857,7 +7478,7 @@ class App:
 
     def overview_key(self, key):
         over = self.overview["over"]
-        buttons = overview_buttons(over, self.overview["history"], self.overview.get("vs"))
+        buttons = overview_buttons(self.overview)
         if self.overview["history"]:
             if key in (pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_SPACE, *ENTER_KEYS):
                 self.overview_activate("back")
@@ -7872,7 +7493,7 @@ class App:
             self.overview_cursor = (self.overview_cursor - 1) % len(buttons)
         elif key in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_d, pygame.K_s):
             self.overview_cursor = (self.overview_cursor + 1) % len(buttons)
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        elif key in CONFIRM_KEYS:
             self.overview_activate(buttons[self.overview_cursor][1])
         elif key == pygame.K_r and not watching:
             self.overview_activate("restart")
@@ -7881,7 +7502,7 @@ class App:
         game = self.game
         if action == "resume":
             game.paused = False
-            self.held_dir, self.das_timer, self.soft_timer = 0, 0.0, 0.0
+            self.reset_inputs()
         elif action == "restart":
             self.begin_game(new=True)
         elif action == "overview":
@@ -7889,140 +7510,125 @@ class App:
         else:
             self.go_menu()
 
+    def hover_targets(self):
+        """(the attribute the mouse selects, clickable rects) for this screen."""
+        state = self.state
+        if state == "menu":
+            return "menu_cursor", [menu_rect(i) for i in range(len(self.menu_items()))]
+        if state in self.SUBMENUS:
+            return "sub_cursor", [submenu_rect(i) for i in range(len(self.submenu_items()))]
+        if state == "rules":
+            return "rules_row", [rules_rect(i) for i in range(len(RULE_ROWS))]
+        if state == "net":
+            return "net_row", [net_rect(i) for i in range(len(self.net_rows()))]
+        if state == "net_wait":
+            return "net_row", [net_wait_rect()]
+        buttons = {"playing": lambda: overlay_buttons(self.game), "vs": lambda: vs_buttons(self.vs),
+                   "overview": lambda: overview_buttons(self.overview)}.get(state, list)()
+        return {"playing": "overlay_cursor"}.get(state, f"{state}_cursor"), [b[2] for b in buttons]
+
     def on_mouse_move(self, pos):
+        """Hovering highlights, exactly like the arrow keys. Returns the entry hit."""
         if self.hidden:
-            if self.boss:
-                self.boss.mouse_move(pos, *self.window_size())
-        elif self.state == "menu":
-            for i in range(len(self.menu_items())):
-                if menu_rect(i).collidepoint(pos):
-                    self.menu_cursor = i
-        elif self.state == "playing":
-            for i, (_, _, rect) in enumerate(overlay_buttons(self.game)):
-                if rect.collidepoint(pos):
-                    self.overlay_cursor = i
-        elif self.state == "overview":
-            for i, (_, _, rect) in enumerate(overview_buttons(self.overview["over"], self.overview["history"], self.overview.get("vs"))):
-                if rect.collidepoint(pos):
-                    self.overview_cursor = i
+            self.boss.mouse_move(pos, *self.window.get_size())
         elif self.state == "history":
             index = self.history_row_at(pos)
             if index is not None:
                 self.history_sel = index
             elif history_back_rect().collidepoint(pos):
                 self.history_sel = len(self.history_games)
-        elif self.state in ("mode", "mode2", "mode3", "mode4"):
-            for i in range(len(self.submenu_items())):
-                if submenu_rect(i).collidepoint(pos):
-                    self.sub_cursor = i
-        elif self.state == "rules":
-            for i in range(len(RULE_ROWS)):
-                if rules_rect(i).collidepoint(pos):
-                    self.rules_row = i
-        elif self.state in ("net", "net_wait"):
-            for i in range(len(self.net_rows())) if self.state == "net" else [0]:
-                if (net_rect(i) if self.state == "net" else net_wait_rect()).collidepoint(pos):
-                    self.net_row = i
-        elif self.state == "vs":
-            for i, (_, _, rect) in enumerate(vs_buttons(self.vs)):
-                if rect.collidepoint(pos):
-                    self.vs_cursor = i
         elif self.state == "vskeys" and not self.capturing:
-            hit = self.vskeys_hit(pos)
-            if hit:
-                self.vk_row = hit[1]
-                if hit[0] == "slot":
-                    self.vk_col = hit[2]
+            target = self.vskeys_hit(pos)
+            if target:
+                self.vk_row = target[1]
+                if target[0] == "slot":
+                    self.vk_col = target[2]
         elif self.state == "settings" and not self.capturing:
-            hit = self.settings_hit(pos)
-            if hit:
-                self.settings_row = hit[1]
-                if hit[0] == "slot":
-                    self.settings_col = hit[2]
+            target = self.settings_hit(pos)
+            if target:
+                self.settings_row = target[1]
+                if target[0] == "slot":
+                    self.settings_col = target[2]
+        else:
+            attr, rects = self.hover_targets()
+            i = hit(rects, pos)
+            if i is not None:
+                setattr(self, attr, i)
+            return i
+        return None
 
     def on_mouse_down(self, event):
+        pos, button, state = event.pos, event.button, self.state
         if self.hidden:
-            if event.button in (1, 2, 3) and self.boss:
-                self.boss.mouse_down(event.pos, event.button, *self.window_size())
+            if button in (1, 2, 3):
+                self.boss.mouse_down(pos, button, *self.window.get_size())
             return
-        if event.button not in (1, 3):  # ignore the wheel's legacy button events
+        if button not in (1, 3):  # ignore the wheel's legacy button events
             return
-        if self.state == "menu":
-            if event.button == 1:
-                items = self.menu_items()
-                for i in range(len(items)):
-                    if menu_rect(i).collidepoint(event.pos):
-                        self.menu_cursor = i
-                        self.menu_activate(items[i][1])
-                        return
-        elif self.state == "dev":
-            self.dev_click(event.pos, event.button)
-        elif self.state == "settings":
-            if (event.button == 1 and not self.capturing
-                    and pygame.Rect(WIDTH // 2 - 90, 0, 180, 40).collidepoint(event.pos)):
+        # screens where the right button does something too
+        if state == "dev":
+            self.dev_click(pos, button)
+        elif state == "settings":
+            if (button == 1 and not self.capturing
+                    and pygame.Rect(WIDTH // 2 - 90, 0, 180, 40).collidepoint(pos)):
                 self.open_dev_from_settings()   # hidden: click the "Settings" title
             else:
-                self.settings_click(event.pos, event.button)
-        elif self.state in ("mode", "mode2", "mode3", "mode4"):
-            if event.button == 1:
-                for i, (_, action, _) in enumerate(self.submenu_items()):
-                    if submenu_rect(i).collidepoint(event.pos):
-                        self.sub_cursor = i
-                        self.submenu_activate(action)
-                        return
-        elif self.state == "vskeys":
-            self.vskeys_click(event.pos, event.button)
-        elif self.state == "net":
-            if event.button == 1:
-                self.net_click(event.pos)
-        elif self.state == "rules":
-            if event.button in (1, 3):
-                self.rules_click(event.pos)
-        elif self.state == "net_wait":
-            if event.button == 1 and net_wait_rect().collidepoint(event.pos):
-                self.net_cancel()
-        elif self.state == "vs":
-            m = self.vs
-            if event.button == 1 and m.waiting and not m.over:
-                for _, i, rect in vs_ready_buttons(m):
-                    if rect.collidepoint(event.pos):
-                        m.mark_ready(i)
-            elif (event.button == 1 and m.net and not m.over and not m.waiting
-                    and vs_forfeit_rect().collidepoint(event.pos)):
-                self.net_forfeit_ask()
-            elif (event.button == 1 and not m.over and not m.before_start
-                    and vs_pause_rect().collidepoint(event.pos)):
-                self.vs_pause()
-            elif event.button == 1:
-                for i, (_, action, rect) in enumerate(vs_buttons(self.vs)):
-                    if rect.collidepoint(event.pos):
-                        self.vs_cursor = i
-                        self.vs_activate(action)
-                        break
-        elif self.state == "history":
-            if event.button == 1:
-                if history_back_rect().collidepoint(event.pos):
-                    self.go_menu(select="history")
-                else:
-                    index = self.history_row_at(event.pos)
-                    if index is not None:
-                        self.open_game_detail(index)
-        elif self.state == "overview":
-            if event.button == 1:
-                for i, (_, action, rect) in enumerate(overview_buttons(self.overview["over"], self.overview["history"], self.overview.get("vs"))):
-                    if rect.collidepoint(event.pos):
-                        self.overview_cursor = i
-                        self.overview_activate(action)
-                        break
+                self.settings_click(pos, button)
+        elif state == "vskeys":
+            self.vskeys_click(pos, button)
+        elif state == "rules":
+            self.rules_click(pos)
+        elif button != 1:
+            return
+        elif state == "history":
+            index = self.history_row_at(pos)
+            if history_back_rect().collidepoint(pos):
+                self.go_menu(select="history")
+            elif index is not None:
+                self.open_game_detail(index)
+        elif state == "vs" and self.vs_click(pos):
+            pass
         else:
-            self.game_click(event.pos, event.button)
+            i = self.on_mouse_move(pos)
+            if i is None:
+                return
+            if state == "menu":
+                self.menu_activate(self.menu_items()[i][1])
+            elif state in self.SUBMENUS:
+                self.submenu_activate(self.submenu_items()[i][1])
+            elif state == "net":
+                if i >= self.NET_TEXT_ROWS:
+                    self.net_activate(i)
+            elif state == "net_wait":
+                self.net_cancel()
+            elif state == "vs":
+                self.vs_activate(vs_buttons(self.vs)[i][1])
+            elif state == "overview":
+                self.overview_activate(overview_buttons(self.overview)[i][1])
+            else:
+                self.overlay_activate(overlay_buttons(self.game)[i][1])
+
+    def vs_click(self, pos):
+        """The match screen's own buttons (Ready, Forfeit, Pause). True when used."""
+        m = self.vs
+        if m.over:
+            return False
+        if m.waiting:
+            for _, i, rect in vs_ready_buttons(m):
+                if rect.collidepoint(pos):
+                    m.mark_ready(i)
+        elif m.net and vs_forfeit_rect().collidepoint(pos):
+            self.net_forfeit_ask()
+        elif not m.before_start and vs_pause_rect().collidepoint(pos):
+            self.vs_pause()
+        return True
 
     def on_mouse_up(self, event):
-        if self.hidden and self.boss and event.button in (1, 2, 3):
+        if self.hidden and event.button in (1, 2, 3):
             self.boss.mouse_up()
 
     def on_wheel(self, event):
-        if self.hidden and self.boss:
+        if self.hidden:
             self.boss.wheel(event.y, bool(pygame.key.get_mods() & pygame.KMOD_CTRL))
         elif self.state == "history":
             self.history_scroll_by(-event.y * 2)
@@ -8050,13 +7656,10 @@ class App:
             return
         buttons = overlay_buttons(game)
         if buttons and "pause" not in self.bindings.actions_for_key(key):
-            if key in (pygame.K_UP, pygame.K_w):
-                self.overlay_cursor = (self.overlay_cursor - 1) % len(buttons)
+            if menu_step(key):
+                self.overlay_cursor = (self.overlay_cursor + menu_step(key)) % len(buttons)
                 return
-            if key in (pygame.K_DOWN, pygame.K_s):
-                self.overlay_cursor = (self.overlay_cursor + 1) % len(buttons)
-                return
-            if key in ENTER_KEYS or key == pygame.K_SPACE:
+            if key in CONFIRM_KEYS:
                 self.overlay_activate(buttons[self.overlay_cursor][1])
                 return
         if game.game_over:
@@ -8072,33 +7675,19 @@ class App:
                 game.paused = not game.paused
             elif game.paused or self.solo_ai is not None:
                 continue                     # (a CPU test game ignores the keyboard)
-            elif action == "left":
-                game.move(-1)
-            elif action == "right":
-                game.move(1)
-            elif action == "cw":
-                game.rotate(True)
-            elif action == "ccw":
-                game.rotate(False)
-            elif action == "hard":
-                game.hard_drop()
-            elif action == "hold":
-                game.hold()
+            elif action in KEY_MOVES:
+                KEY_MOVES[action](game)
 
     # -- play modes: Play > 1 Player / 2 Player > PvP / PvE -------------------
     SUBMENUS = {
-        "mode": ("Play", [("1 Player", "solo", True), ("2 Player", "two", True),
-                          ("Back", "back", True)]),
-        "mode2": ("2 Player", [("PvP", "pvp", True), ("PvE", "pve", True),
-                               ("Back", "back", True)]),
+        "mode": ("Play", [("1 Player", "solo"), ("2 Player", "two"), ("Back", "back")]),
+        "mode2": ("2 Player", [("PvP", "pvp"), ("PvE", "pve"), ("Back", "back")]),
         "mode4": ("PvE - pick a difficulty",
-                  [("Easy", "easy", True), ("Medium", "medium", True),
-                   ("Hard", "hard", True), ("Match rules", "rules", True),
-                   ("Back", "back", True)]),
-        "mode3": ("PvP", [("Local - one keyboard", "local", True),
-                          ("Online - LAN (host or join)", "online", True),
-                          ("Match rules", "rules", True),
-                          ("Back", "back", True)]),
+                  [("Easy", "easy"), ("Medium", "medium"), ("Hard", "hard"),
+                   ("Match rules", "rules"), ("Back", "back")]),
+        "mode3": ("PvP", [("Local - one keyboard", "local"),
+                          ("Online - LAN (host or join)", "online"),
+                          ("Match rules", "rules"), ("Back", "back")]),
     }
 
     def open_mode(self):
@@ -8154,40 +7743,23 @@ class App:
                 self.open_dev("duel")
                 return
         items = self.submenu_items()
-        if key in (pygame.K_UP, pygame.K_w):
-            self.sub_cursor = (self.sub_cursor - 1) % len(items)
-        elif key in (pygame.K_DOWN, pygame.K_s):
-            self.sub_cursor = (self.sub_cursor + 1) % len(items)
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        if menu_step(key):
+            self.sub_cursor = (self.sub_cursor + menu_step(key)) % len(items)
+        elif key in CONFIRM_KEYS:
             self.submenu_activate(items[self.sub_cursor][1])
         elif key in (pygame.K_ESCAPE, pygame.K_LEFT) or (
                 key == pygame.K_BACKSPACE and self.state not in self.DEV_PAGES):
             self.submenu_back()
 
     def draw_submenu(self):
-        s, f = self.screen, self.fonts
-        s.fill(BG)
-        self.drifters.draw(s)
         title, items = self.SUBMENUS[self.state]
-        blit_centered(s, f.big.render(title, True, TEXT), WIDTH // 2, 120)
-        for i, (label, _, enabled) in enumerate(items):
-            selected = i == self.sub_cursor
-            rect = submenu_rect(i)
-            if selected:
-                pygame.draw.rect(s, (34, 38, 50), rect, border_radius=10)
-                pygame.draw.rect(s, ACCENT if enabled else (70, 74, 86), rect, 2,
-                                 border_radius=10)
-            color = (TEXT if selected else DIM) if enabled else (84, 88, 100)
-            text = f.menu.render(label, True, color)
-            s.blit(text, text.get_rect(center=rect.center))
-        if self.state == "mode4":       # what the highlighted level is like
-            action = items[self.sub_cursor][1]
-            if action in AI_LEVELS:
-                blit_centered(s, f.small.render(AI_LEVELS[action]["blurb"], True, DIM),
-                              WIDTH // 2, 470)
-        blit_centered(s, f.small.render(
-            "Up/Down or mouse to select, Enter or click to confirm, Esc: back",
-            True, DIM), WIDTH // 2, HEIGHT - 70)
+        self.draw_page(title, 120)
+        for i, (label, _) in enumerate(items):
+            self.draw_item(submenu_rect(i), label, i == self.sub_cursor)
+        action = items[self.sub_cursor][1]
+        if self.state == "mode4" and action in AI_LEVELS:     # what the highlighted level is like
+            self.draw_hint(AI_LEVELS[action]["blurb"], 470)
+        self.draw_hint("Up/Down or mouse to select, Enter or click to confirm, Esc: back", HEIGHT - 70)
 
     # -- 2 player match -------------------------------------------------------
     def restart_vs(self):
@@ -8209,30 +7781,10 @@ class App:
         self.vs_ai = ai
         self.vs_ai_left = ai_left
         self.vs = VsMatch(ai, ai_left, self.rules)
-        for inp in self.vs_input:
-            inp.reset()
+        self.reset_inputs()
         self.vs_cursor = 0
         self.state = "vs"
-        if ai and self.bindings.conflicts():
-            self.toast.show("Conflicting keybinds",
-                            "Some keys trigger more than one action. "
-                            "You can change them in Settings.")
-        elif not ai and self.bindings.conflicts("vs"):
-            self.toast.show("Conflicting keybinds",
-                            "Some 2 player keys trigger more than one action. "
-                            "Fix them in Settings > 2 Player Controls.")
-
-    def make_canvas(self):
-        try:
-            return pygame.Surface(self.logical)
-        except (AttributeError, TypeError):
-            return None
-
-    def window_size(self):
-        try:
-            return self.window.get_size()
-        except AttributeError:
-            return self.logical
+        self.warn_conflicts("solo" if ai else "vs")
 
     def sync_window(self):
         """The two-board screen needs a wider canvas than everything else. (Until you
@@ -8242,19 +7794,15 @@ class App:
             self.wide = wide
             self.logical = (VS_W if wide else WIDTH, HEIGHT)
             if not self.user_resized:
-                self.window = pygame.display.set_mode(self.logical, getattr(pygame, "RESIZABLE", 0))
+                self.window = pygame.display.set_mode(self.logical, pygame.RESIZABLE)
                 self.win_size_set = self.logical
-            self.screen = self.make_canvas() or self.window
+            self.screen = pygame.Surface(self.logical)
             self.grace_until = pygame.time.get_ticks() + 800   # ignore resize focus noise
 
     def present(self):
         """Show the frame: scale the game canvas into the (resizable) window."""
-        try:
-            win = pygame.display.get_surface() or self.window
-            ww, wh = win.get_size()
-        except AttributeError:
-            pygame.display.flip()
-            return
+        win = pygame.display.get_surface() or self.window
+        ww, wh = win.get_size()
         self.window = win
         if (ww, wh) != self.win_size_set:                    # the player resized the window
             self.user_resized = True
@@ -8264,7 +7812,7 @@ class App:
                 self.window = win
                 ww, wh = win.get_size()
             self.win_size_set = (ww, wh)
-        if not (self.hidden and self.boss) and self.screen is not win:
+        if not self.hidden:
             lw, lh = self.logical
             k = min(ww / lw, wh / lh)
             nw, nh = max(1, int(lw * k)), max(1, int(lh * k))
@@ -8280,7 +7828,7 @@ class App:
 
     def to_canvas(self, event):
         """Mouse events arrive in window pixels; the game works in canvas pixels."""
-        if self.hidden or self.screen is self.window or not hasattr(event, "pos"):
+        if self.hidden or not hasattr(event, "pos"):
             return event
         ox, oy, k = self.view
         pos = (int((event.pos[0] - ox) / k), int((event.pos[1] - oy) / k))
@@ -8300,8 +7848,7 @@ class App:
         m = self.vs
         if action == "resume":
             m.paused = False
-            for inp in self.vs_input:
-                inp.reset()
+            self.reset_inputs()
         elif action in ("restart", "rematch"):
             self.restart_vs()
         elif action == "stats":
@@ -8371,11 +7918,9 @@ class App:
         if buttons:
             if m.over and pygame.time.get_ticks() < self.vs_end_at + VS_INPUT_LOCK * 1000:
                 return          # players are still mashing keys
-            if key in (pygame.K_UP, pygame.K_w):
-                self.vs_cursor = (self.vs_cursor - 1) % len(buttons)
-            elif key in (pygame.K_DOWN, pygame.K_s):
-                self.vs_cursor = (self.vs_cursor + 1) % len(buttons)
-            elif key in ENTER_KEYS or key == pygame.K_SPACE:
+            if menu_step(key):
+                self.vs_cursor = (self.vs_cursor + menu_step(key)) % len(buttons)
+            elif key in CONFIRM_KEYS:
                 self.vs_activate(buttons[self.vs_cursor][1])
             elif key == pygame.K_r and m.over:
                 self.vs_activate("rematch")
@@ -8387,7 +7932,7 @@ class App:
             if m.before_start or m.resume_in > 0:
                 continue
             if m.solo_keys:              # one person: their single player keys
-                if action not in ("left", "right", "cw", "ccw", "hard", "hold"):
+                if action not in KEY_MOVES:
                     continue
                 game, name = m.players[m.humans[0]], action
             elif action.startswith(("p1_", "p2_")):
@@ -8397,18 +7942,8 @@ class App:
                 game, name = m.players[idx], action[3:]
             else:
                 continue
-            if name == "left":
-                game.move(-1)
-            elif name == "right":
-                game.move(1)
-            elif name == "cw":
-                game.rotate(True)
-            elif name == "ccw":
-                game.rotate(False)
-            elif name == "hard":
-                game.hard_drop()
-            elif name == "hold":
-                game.hold()
+            if name in KEY_MOVES:
+                KEY_MOVES[name](game)
             if m.check_end():
                 self.on_vs_over()
                 return
@@ -8478,7 +8013,7 @@ class App:
             self.vk_row = (self.vk_row + 1) % (n + 2)
         elif key in (pygame.K_LEFT, pygame.K_RIGHT) and self.vk_row < n:
             self.vk_col ^= 1
-        elif key in ENTER_KEYS or key == pygame.K_SPACE:
+        elif key in CONFIRM_KEYS:
             if self.vk_row < n:
                 self.capturing = True
             else:
@@ -8523,85 +8058,47 @@ class App:
         elif kind == "button" and button == 1:
             self.vskeys_activate(row)
 
+    KEY_HINT = "Enter or click: rebind    Delete or right-click: clear    Esc: back"
+    CAPTURE_HINT = "Press the new key, or Esc / click to cancel"
+
     def draw_vskeys(self):
         s, f = self.screen, self.fonts
         n = len(VS_ACTIONS)
-        s.fill(BG)
-        self.drifters.draw(s)
-        blit_centered(s, f.big.render("2 Player Controls", True, TEXT), WIDTH // 2, 18)
-        hint = ("Press the new key, or Esc / click to cancel" if self.capturing else
-                "Enter or click: rebind    Delete or right-click: clear    Esc: back")
-        blit_centered(s, f.small.render(hint, True, DIM), WIDTH // 2, 74)
-        blit_centered(s, f.small.render(
-            "Local 2 player only. PvE and online play use your single player keys.",
-            True, DIM), WIDTH // 2, 90)
+        self.draw_page("2 Player Controls")
+        self.draw_hint(self.CAPTURE_HINT if self.capturing else self.KEY_HINT, 74)
+        self.draw_hint("Local 2 player only. PvE and online play use your single player keys.", 90)
         for i, x in enumerate(VK_X):
             h = f.small.render(f"PLAYER {i + 1}", True, VS_COLORS[i])
             s.blit(h, (x + (VK_W - h.get_width()) // 2, 106))
 
         conflicts = self.bindings.conflicts("vs")
         for i, (_, name) in enumerate(VS_ACTIONS):
-            y = ROW_TOP + i * ROW_H
-            row_selected = i == self.vk_row
-            if row_selected:
-                pygame.draw.rect(s, (30, 34, 46), (30, y, WIDTH - 60, ROW_H - 2),
-                                 border_radius=8)
-            s.blit(f.normal.render(name, True, TEXT if row_selected else DIM), (50, y + 3))
+            selected = i == self.vk_row
+            self.draw_row(i, name, selected)
             for col in (0, 1):
-                key = self.bindings.map[self.vk_action(i, col)][0]
-                box = vk_slot_rect(i, col)
-                is_cursor = row_selected and col == self.vk_col
-                waiting = is_cursor and self.capturing
-                fill, border, color = (28, 31, 40), (50, 54, 66), TEXT
-                if key in conflicts:
-                    fill, border, color = (64, 26, 32), DANGER, (255, 150, 155)
-                if is_cursor:
-                    border = WARN if waiting else ACCENT
-                if waiting:
-                    fill = (50, 44, 24)
-                pygame.draw.rect(s, fill, box, border_radius=6)
-                pygame.draw.rect(s, border, box, 2 if is_cursor else 1, border_radius=6)
-                text = f.small.render("Press key..." if waiting else key_label(key),
-                                      True, color)
-                s.blit(text, text.get_rect(center=box.center))
+                self.draw_key_slot(vk_slot_rect(i, col), self.bindings.map[self.vk_action(i, col)][0],
+                                   conflicts, selected and col == self.vk_col)
 
-        blit_centered(s, f.small.render(
-            "Pause, Boss Key and Hackertype are shared - change them in Settings.",
-            True, DIM), WIDTH // 2, ROW_TOP + n * ROW_H + 24)
+        self.draw_hint("Pause, Boss Key and Hackertype are shared - change them in Settings.",
+                       ROW_TOP + n * ROW_H + 24)
         for j, label in enumerate(("Reset 2 Player Controls", "Back")):
-            rect = vk_button_rect(j)
-            selected = self.vk_row == n + j
-            if selected:
-                pygame.draw.rect(s, (34, 38, 50), rect, border_radius=8)
-                pygame.draw.rect(s, ACCENT, rect, 2, border_radius=8)
-            text = f.normal.render(label, True, TEXT if selected else DIM)
-            s.blit(text, text.get_rect(center=rect.center))
+            self.draw_item(vk_button_rect(j), label, self.vk_row == n + j, f.normal, 8)
         if conflicts:
-            blit_centered(s, f.small.render(
-                "Red keys are shared by more than one 2 player action (allowed).",
-                True, (255, 150, 155)), WIDTH // 2, 540)
+            self.draw_hint("Red keys are shared by more than one 2 player action (allowed).",
+                           540, (255, 150, 155))
 
     # -- per-frame update ---------------------------------------------------
-    def current_dir(self, pressed):
-        left = self.bindings.is_down("left", pressed)
-        right = self.bindings.is_down("right", pressed)
-        if left and not right:
-            return -1
-        if right and not left:
-            return 1
-        return 0
+    def reset_inputs(self):
+        for inp in (self.solo_input, *self.vs_input):
+            inp.reset()
 
     def update(self, dt):
         self.net_pump(dt)       # online messages keep flowing on every screen
         if self.hidden:
-            if self.boss:
-                self.boss.tick(dt * 1000)  # cursor blink
-                try:                       # held Backspace / Delete keep deleting
-                    down = pygame.key.get_pressed()
-                    self.boss.hold_delete(dt, down[pygame.K_BACKSPACE], down[pygame.K_DELETE],
-                                          bool(pygame.key.get_mods() & pygame.KMOD_CTRL))
-                except (TypeError, IndexError, AttributeError):
-                    pass
+            self.boss.tick(dt * 1000)  # cursor blink
+            down = pygame.key.get_pressed()    # held Backspace / Delete keep deleting
+            self.boss.hold_delete(dt, down[pygame.K_BACKSPACE], down[pygame.K_DELETE],
+                                  bool(pygame.key.get_mods() & pygame.KMOD_CTRL))
             if isinstance(self.vs, NetMatch) and self.state == "vs":
                 self.update_vs(dt, keys=False)   # an online match can't be paused
             return
@@ -8621,29 +8118,8 @@ class App:
             self.overlay_cursor = 0  # next pause / game-over starts on the first button
             if self.solo_ai is not None:
                 self.solo_ai.update(dt, game)        # the computer plays this board
-                pressed = None
             else:
-                pressed = pygame.key.get_pressed()
-
-            # Auto-repeat for sideways movement. The first step happens on
-            # KEYDOWN; this handles holding the key.
-            direction = self.current_dir(pressed) if pressed is not None else 0
-            if direction != self.held_dir:
-                self.held_dir, self.das_timer = direction, 0.0
-            if self.held_dir:
-                self.das_timer += dt
-                while self.das_timer >= DAS:
-                    self.das_timer -= ARR
-                    game.move(self.held_dir)
-
-            # Soft drop while the key is held
-            if pressed is not None and self.bindings.is_down("soft", pressed):
-                self.soft_timer += dt
-                while self.soft_timer >= SOFT_INTERVAL:
-                    self.soft_timer -= SOFT_INTERVAL
-                    game.soft_drop()
-            else:
-                self.soft_timer = 0.0
+                self.solo_input.update(dt, pygame.key.get_pressed(), game, self.bindings, "")
 
         game.update(dt)
 
@@ -8656,60 +8132,81 @@ class App:
             self.open_overview()
 
     # -- drawing ------------------------------------------------------------
+    def draw_page(self, title, y=18):
+        """What every menu screen starts with: background, drifting pieces, title."""
+        self.screen.fill(BG)
+        self.drifters.draw(self.screen)
+        if title:
+            blit_centered(self.screen, self.fonts.big, title, TEXT, WIDTH // 2, y)
+
+    def draw_hint(self, text, y, color=DIM):
+        blit_centered(self.screen, self.fonts.small, text, color, WIDTH // 2, y)
+
+    def draw_item(self, rect, label, selected, font=None, radius=10):
+        """One centred menu entry; the selected one gets a box around it."""
+        if selected:
+            draw_box(self.screen, rect, SELECT_BG, ACCENT, 2, radius)
+        blit_text(self.screen, font or self.fonts.menu, label, TEXT if selected else DIM,
+                  center=rect.center)
+
+    def draw_key_slot(self, box, key, conflicts, is_cursor):
+        """A key box on the controls pages (red = shared by several actions)."""
+        waiting = is_cursor and self.capturing
+        fill, border, color = GRID_B, BORDER, TEXT
+        if key in conflicts:
+            fill, border, color = (64, 26, 32), DANGER, (255, 150, 155)
+        if is_cursor:
+            border = WARN if waiting else ACCENT
+        if waiting:
+            fill = (50, 44, 24)
+        draw_box(self.screen, box, fill, border, 2 if is_cursor else 1, 6)
+        blit_text(self.screen, self.fonts.small, "Press key..." if waiting else key_label(key), color,
+                  center=box.center)
+
+    def draw_row(self, i, name, selected):
+        """The background and label of one row on the controls pages. Returns its y."""
+        y = ROW_TOP + i * ROW_H
+        if selected:
+            pygame.draw.rect(self.screen, (30, 34, 46), (30, y, WIDTH - 60, ROW_H - 2), border_radius=8)
+        blit_text(self.screen, self.fonts.normal, name, TEXT if selected else DIM, topleft=(50, y + 3))
+        return y
+
     def draw_menu(self):
         s, f = self.screen, self.fonts
-        s.fill(BG)
-        self.drifters.draw(s)
+        self.draw_page(None)
 
         # TETRIS, one color per letter
-        palette = list(COLORS.values())
-        letters = [f.title.render(ch, True, palette[i % len(palette)])
-                   for i, ch in enumerate("TETRIS")]
+        letters = [f.title.render(ch, True, color) for ch, color in zip("TETRIS", COLORS.values())]
         gap = 6
-        x = (WIDTH - (sum(l.get_width() for l in letters)
-                      + gap * (len(letters) - 1))) // 2
+        x = (WIDTH - (sum(l.get_width() for l in letters) + gap * (len(letters) - 1))) // 2
         for surf in letters:
             s.blit(surf, (x, 90))
             x += surf.get_width() + gap
 
         best = max(self.game.high_score, self.game.score)
         if best > 0:
-            blit_centered(s, f.normal.render(f"High Score: {best}", True, WARN),
-                          WIDTH // 2, 190)
-
+            blit_centered(s, f.normal, f"High Score: {best}", WARN, WIDTH // 2, 190)
         for i, (label, _) in enumerate(self.menu_items()):
-            selected = i == self.menu_cursor
-            rect = menu_rect(i)
-            if selected:
-                pygame.draw.rect(s, (34, 38, 50), rect, border_radius=10)
-                pygame.draw.rect(s, ACCENT, rect, 2, border_radius=10)
-            text = f.menu.render(label, True, TEXT if selected else DIM)
-            s.blit(text, text.get_rect(center=rect.center))
-
-        blit_centered(s, f.small.render(
-            "Up/Down or mouse to select, Enter or click to confirm", True, DIM),
-            WIDTH // 2, HEIGHT - 28)
+            self.draw_item(menu_rect(i), label, i == self.menu_cursor)
+        self.draw_hint("Up/Down or mouse to select, Enter or click to confirm", HEIGHT - 28)
 
     def draw_history(self):
         s, f = self.screen, self.fonts
-        s.fill(BG)
-        self.drifters.draw(s)
         games = self.history_games
         best = max(self.game.high_score, self.game.score)
 
-        blit_centered(s, f.big.render("History", True, TEXT), WIDTH // 2, 18)
-        blit_centered(s, f.small.render(
-            f"Last {len(games)} of up to {self.history_size} games      "
-            f"Best score: {best:,}", True, DIM), WIDTH // 2, 76)
+        self.draw_page("History")
+        self.draw_hint(f"Last {len(games)} of up to {self.history_size} games      "
+                       f"Best score: {best:,}",
+                       76)
 
         for label, x, align in HISTORY_COLUMNS:
             head = f.small.render(label, True, DIM)
             s.blit(head, (x - head.get_width() if align == "right" else x, 108))
 
         if not games:
-            blit_centered(s, f.normal.render(
-                "No games yet - finish one and it shows up here.", True, DIM),
-                WIDTH // 2, 250)
+            blit_centered(s, f.normal, "No games yet - finish one and it shows up here.", DIM,
+                          WIDTH // 2, 250)
 
         shown = games[self.history_scroll:self.history_scroll + HISTORY_ROWS]
         for i, game in enumerate(shown):
@@ -8718,10 +8215,7 @@ class App:
                 pygame.draw.rect(s, (24, 27, 35), (30, y - 2, WIDTH - 60, HISTORY_ROW_H - 2),
                                  border_radius=6)
             if self.history_scroll + i == self.history_sel:
-                pygame.draw.rect(s, (34, 38, 50), (30, y - 2, WIDTH - 60, HISTORY_ROW_H - 2),
-                                 border_radius=6)
-                pygame.draw.rect(s, ACCENT, (30, y - 2, WIDTH - 60, HISTORY_ROW_H - 2),
-                                 1, border_radius=6)
+                draw_box(s, (30, y - 2, WIDTH - 60, HISTORY_ROW_H - 2), SELECT_BG, ACCENT, 1, 6)
             is_best = game["mode"] == "solo" and game["score"] > 0 and game["score"] == best
             if game["mode"] in ("pvp", "pve"):
                 a, b = (p["score"] for p in game["vs"]["players"])
@@ -8753,128 +8247,64 @@ class App:
             thumb_y = track.y + (track.h - thumb_h) * self.history_scroll // most
             pygame.draw.rect(s, ACCENT, (track.x, thumb_y, track.w, thumb_h), border_radius=3)
 
-        blit_centered(s, f.small.render(
-            "Up/Down or wheel: browse     Enter or click: all stats     Esc or Left: back", True, DIM),
-            WIDTH // 2, 508)
+        self.draw_hint("Up/Down or wheel: browse     Enter or click: all stats     Esc or Left: back",
+                       508)
         rect = history_back_rect()
         focused = self.history_sel >= len(games)
-        pygame.draw.rect(s, (34, 38, 50) if focused else BG, rect, border_radius=8)
-        pygame.draw.rect(s, ACCENT if focused else (50, 54, 66), rect, 2, border_radius=8)
-        text = f.normal.render("Back", True, TEXT if focused else DIM)
-        s.blit(text, text.get_rect(center=rect.center))
+        draw_box(s, rect, SELECT_BG if focused else BG, ACCENT if focused else BORDER)
+        blit_text(s, f.normal, "Back", TEXT if focused else DIM, center=rect.center)
 
     def draw_settings(self):
         s, f = self.screen, self.fonts
         n = len(ACTIONS)
-        s.fill(BG)
-        self.drifters.draw(s)
-
-        blit_centered(s, f.big.render("Settings", True, TEXT), WIDTH // 2, 18)
-        hint = ("Press the new key, or Esc / click to cancel" if self.capturing else
-                "Enter or click: rebind    Delete or right-click: clear    Esc: back")
-        blit_centered(s, f.small.render(hint, True, DIM), WIDTH // 2, 74)
-
+        self.draw_page("Settings")
+        self.draw_hint(self.CAPTURE_HINT if self.capturing else self.KEY_HINT, 74)
         for x, label in zip(SLOT_X, ("PRIMARY", "SECONDARY")):
             h = f.small.render(label, True, DIM)
             s.blit(h, (x + (SLOT_W - h.get_width()) // 2, 106))
 
         conflicts = self.bindings.conflicts()
         for i, (action, name) in enumerate(ACTIONS):
-            y = ROW_TOP + i * ROW_H
-            row_selected = i == self.settings_row
-            if row_selected:
-                pygame.draw.rect(s, (30, 34, 46),
-                                 (30, y, WIDTH - 60, ROW_H - 2),
-                                 border_radius=8)
-            s.blit(f.normal.render(name, True, TEXT if row_selected else DIM),
-                   (50, y + 3))
-
+            selected = i == self.settings_row
+            self.draw_row(i, name, selected)
             for col in (0, 1):
-                key = self.bindings.map[action][col]
-                box = settings_slot_rect(i, col)
-                is_cursor = row_selected and col == self.settings_col
-                waiting = is_cursor and self.capturing
-
-                fill, border, color = (28, 31, 40), (50, 54, 66), TEXT
-                if key in conflicts:
-                    fill, border, color = (64, 26, 32), DANGER, (255, 150, 155)
-                if is_cursor:
-                    border = WARN if waiting else ACCENT
-                if waiting:
-                    fill = (50, 44, 24)
-                label = "Press key..." if waiting else key_label(key)
-
-                pygame.draw.rect(s, fill, box, border_radius=6)
-                pygame.draw.rect(s, border, box, 2 if is_cursor else 1,
-                                 border_radius=6)
-                text = f.small.render(label, True, color)
-                s.blit(text, text.get_rect(center=box.center))
+                self.draw_key_slot(settings_slot_rect(i, col), self.bindings.map[action][col],
+                                   conflicts, selected and col == self.settings_col)
 
         # how many past games to remember
-        y = ROW_TOP + n * ROW_H
-        row_selected = self.settings_row == n
-        if row_selected:
-            pygame.draw.rect(s, (30, 34, 46), (30, y, WIDTH - 60, ROW_H - 2),
-                             border_radius=8)
-        s.blit(f.normal.render("Games Remembered", True, TEXT if row_selected else DIM),
-               (50, y + 3))
+        selected = self.settings_row == n
+        y = self.draw_row(n, "Games Remembered", selected)
         box = history_stepper_rect()
-        pygame.draw.rect(s, (28, 31, 40), box, border_radius=6)
-        pygame.draw.rect(s, ACCENT if row_selected else (50, 54, 66), box,
-                         2 if row_selected else 1, border_radius=6)
-        value = f.small.render(str(self.history_size), True, TEXT)
-        s.blit(value, value.get_rect(center=box.center))
+        draw_box(s, box, GRID_B, ACCENT if selected else BORDER, 2 if selected else 1, 6)
+        blit_text(s, f.small, str(self.history_size), TEXT, center=box.center)
         for glyph, gx in (("<", box.x + 14), (">", box.right - 14)):
-            arrow = f.small.render(glyph, True, ACCENT if row_selected else DIM)
-            s.blit(arrow, arrow.get_rect(center=(gx, box.centery)))
-        s.blit(f.small.render("past games to keep", True, DIM), (SLOT_X[1], y + 5))
+            blit_text(s, f.small, glyph, ACCENT if selected else DIM, center=(gx, box.centery))
+        blit_text(s, f.small, "past games to keep", DIM, topleft=(SLOT_X[1], y + 5))
 
         for j, label in enumerate(("Reset Keybinds", "2 Player Controls", "Back")):
-            rect = settings_button_rect(j)
-            selected = self.settings_row == n + 1 + j
-            if selected:
-                pygame.draw.rect(s, (34, 38, 50), rect, border_radius=8)
-                pygame.draw.rect(s, ACCENT, rect, 2, border_radius=8)
-            text = f.normal.render(label, True, TEXT if selected else DIM)
-            s.blit(text, text.get_rect(center=rect.center))
-
+            self.draw_item(settings_button_rect(j), label, self.settings_row == n + 1 + j, f.normal, 8)
         if conflicts:
-            blit_centered(s, f.small.render(
-                "Red keys are shared by more than one action (allowed).",
-                True, (255, 150, 155)), WIDTH // 2, 570)
+            self.draw_hint("Red keys are shared by more than one action (allowed).", 570, (255, 150, 155))
 
     def draw(self):
-        if self.hidden and self.boss:
+        if self.hidden:
             self.boss.draw(self.window)
             return
         if self.state == "playing":
-            draw_game(self.screen, self.game, self.bindings, self.fonts,
-                      self.overlay_cursor)
-        elif self.state == "menu":
-            self.draw_menu()
-        elif self.state == "history":
-            self.draw_history()
+            draw_game(self.screen, self.game, self.bindings, self.fonts, self.overlay_cursor)
         elif self.state == "overview":
             draw_overview(self.screen, self.fonts, self.overview, self.overview_cursor)
-        elif self.state in ("mode", "mode2", "mode3", "mode4"):
-            self.draw_submenu()
-        elif self.state == "vskeys":
-            self.draw_vskeys()
-        elif self.state == "dev":
-            self.draw_dev()
-        elif self.state == "net":
-            self.draw_net()
-        elif self.state == "rules":
-            self.draw_rules()
-        elif self.state == "net_wait":
-            self.draw_net_wait()
         elif self.state == "vs":
             draw_vs(self.screen, self.vs, self.bindings, self.fonts, self.vs_cursor)
+        elif self.state in self.SUBMENUS:
+            self.draw_submenu()
         else:
-            self.draw_settings()
+            {"menu": self.draw_menu, "history": self.draw_history, "vskeys": self.draw_vskeys,
+             "dev": self.draw_dev, "net": self.draw_net, "rules": self.draw_rules,
+             "net_wait": self.draw_net_wait, "settings": self.draw_settings}[self.state]()
         self.toast.draw(self.screen, self.fonts)
-        tag = key_cap_font().render(f"v{VERSION}", True, (96, 100, 114))
-        self.screen.blit(tag, tag.get_rect(bottomright=((VS_W if self.wide else WIDTH) - 6, HEIGHT - 4)))
+        blit_text(self.screen, self.fonts.tiny, f"v{VERSION}", (96, 100, 114),
+                  bottomright=((VS_W if self.wide else WIDTH) - 6, HEIGHT - 4))
 
     # -- main loop ----------------------------------------------------------
     def run(self):

@@ -138,4 +138,4 @@ For testing, press Backspace 5 times during any game to swap who plays each boar
 
 ## Project layout
 
-Everything is in `tetrisnew.py`.
+The whole game is in `tetrisnew.py`. `python test_tetris.py` checks the computer player's drop logic.
