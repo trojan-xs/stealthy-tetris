@@ -205,7 +205,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.4.1"        # shown in the corner of every screen
+VERSION = "1.4.2"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -1940,7 +1940,7 @@ class NetMatch(VsMatch):
             self.apply_snapshot(msg)
         elif kind == "g":
             n = msg.get("n")
-            if small_int(n, 1, 4) and not self.over:
+            if small_int(n, 1, RULE_LIMITS["a4"][1]) and not self.over:
                 self.players[0].pending += n
         elif kind == "over":
             self.players[1].game_over = True
