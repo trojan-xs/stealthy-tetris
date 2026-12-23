@@ -140,4 +140,4 @@ For testing, press Backspace 5 times during any game to swap who plays each boar
 
 ## Project layout
 
-The whole game is in `tetrisnew.py`. `python test_tetris.py` checks the computer player's drop logic and online attack sizes.
+The whole game is in `tetrisnew.py`. `python test_tetris.py` checks the computer player's drop logic and online attack sizes; `python test_fixes.py` checks scoring, garbage, saves, online play and fixed bugs.

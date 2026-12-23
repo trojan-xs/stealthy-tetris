@@ -1,4 +1,4 @@
-"""Regression checks for fixed bugs. Uses a temporary folder, never your real saves.
+"""Checks for the rules, saves and online play, and for fixed bugs. Uses a temporary folder, never your real saves.
 Run: python test_fixes.py"""
 import os
 import socket
@@ -140,6 +140,127 @@ app.vs_end_at -= 1000                    # a second later Enter restarts
 app.on_key(pygame.K_RETURN)
 assert app.state == "playing" and not app.game.game_over
 
+# scoring and levels: points grow with the level, which rises every 10 lines
+game = T.Game()
+for total, count in enumerate((4, 4, 4, 1, 2, 3), 1):
+    before, level, lines = game.score, game.level, game.lines
+    game.board = [[None] * T.COLS for _ in range(T.ROWS)]
+    for y in range(T.ROWS - count, T.ROWS):
+        game.board[y] = [T.GARBAGE_COLOR] * (T.COLS - 1) + [None]
+    game.piece = T.Piece("I")                # upright in the gap in the last column
+    game.piece.cells = [(0, n) for n in range(4)]
+    game.piece.x, game.piece.y = T.COLS - 1, T.ROWS - 4
+    game.lock()
+    assert game.score - before == {1: 100, 2: 300, 3: 500, 4: 800}[count] * (level + 1)
+    assert game.lines == lines + count and game.level == game.lines // 10
+    assert sum(map(bool, sum(game.board, []))) == 4 - count and game.pieces == total
+
+# garbage: a clear cancels what is waiting first and sends the rest
+match = T.VsMatch()
+me, other = match.players
+me.pending = 3
+me.after_lock(4)                         # a Tetris attacks with 4
+assert (me.pending, me.blocked, me.sent, other.pending) == (0, 3, 1, 1)
+other.after_lock(0)                      # no clear: the garbage lands
+assert other.pending == 0 and other.received == 1
+assert sum(c == T.GARBAGE_COLOR for c in other.board[-1]) == T.COLS - 1
+
+# saving one part keeps the others, and the history keeps only the newest games
+T.update_config(keybinds={"left": [1, None]})
+T.save_setting("history_size", 7)
+T.save_setting("net", {"name": "A"})
+assert T.read_config()["keybinds"] == {"left": [1, None]}
+assert T.load_history_size() == 7 and T.load_net_settings()["name"] == "A"
+T.update_config(remove=("keybinds",))
+T.update_history(high_score=9000, games=[])
+for n in range(4):
+    T.add_game({"score": n}, 3)
+assert [g["score"] for g in T.load_games()] == [3, 2, 1] and T.load_high_score() == 9000
+
+# a lower score from a second window doesn't replace the high score
+T.update_history(high_score=0)
+one, two = T.Game(), T.Game()
+one.score, two.score = 9000, 2000
+assert one.record_score() and not two.record_score()
+assert T.load_high_score() == two.high_score == 9000
+
+# Reset Keybinds leaves the 2 player keys alone, and the other way round
+keys = T.Bindings()
+keys.map["left"][0] = keys.map["p1_left"][0] = pygame.K_f
+keys.reset()
+assert keys.map["left"] == T.DEFAULT_BINDINGS["left"] and keys.map["p1_left"][0] == pygame.K_f
+keys.map["left"][0] = pygame.K_g
+keys.reset_vs()
+assert keys.map["left"][0] == pygame.K_g and keys.map["p1_left"] == T.DEFAULT_VS_BINDINGS["p1_left"]
+
+# an absurd game time in a damaged history opens
+entry = dict(score=1, time=1e12, events=[], heights=[[0, 1, 1]], piece_counts={}, clear_counts=[])
+T.update_history(games=[entry])
+app = T.App()
+app.open_history()
+app.open_game_detail(0)
+app.draw()
+
+# hosting survives strangers: one that leaves, one that stays silent
+def until(check, *sessions):
+    end = time.monotonic() + 5
+    while not check() and time.monotonic() < end:
+        for session in sessions:
+            session.poll()
+        time.sleep(0.005)
+    assert check()
+
+
+def host():
+    session = T.NetSession("host", "A")
+    session.listen(0)
+    return session, session.listener.getsockname()[1]
+
+
+hosting, port = host()
+stranger = socket.create_connection(("127.0.0.1", port))
+until(lambda: hosting.link, hosting)
+stranger.close()
+until(lambda: not hosting.link, hosting)
+silent = socket.create_connection(("127.0.0.1", port))
+until(lambda: hosting.link, hosting)
+joining = T.NetSession("join", "B")
+joining.connect("127.0.0.1", port)
+hosting.hello_by = 0                     # the silent one had its time
+until(lambda: hosting.state == joining.state == "ready", hosting, joining)
+assert hosting.opp_name == "B" and joining.opp_name == "A" and hosting.listener is None
+silent.close()
+
+# the host leaving before the start is noticed by the joining player
+app = T.App()
+app.net, app.state = joining, "net_wait"
+hosting.close()
+until(lambda: joining.closed, joining)
+app.update(0.01)
+assert app.state == "net" and app.net is None and app.toast.title == "Connection failed"
+
+# a different version of the game is refused
+hosting, port = host()
+visitor = socket.create_connection(("127.0.0.1", port))
+visitor.sendall(b'{"t":"hello","v":-1,"name":"X"}\n')
+until(lambda: hosting.state == "failed", hosting)
+assert "different version" in hosting.error
+visitor.close()
+
+# leaving right after an online match still saves it, once
+T.update_history(games=[])
+app, match = online()
+match.forfeit()
+app.go_menu()
+assert app.vs is None and [g["result"] for g in T.load_games()] == ["p2 won"]
+
+# Ctrl+Enter in the commit box commits
+editor = T.FakeEditor()
+editor.show_view("git")
+editor.commit_msg = "done"
+editor.key(pygame.K_RETURN, "\r", pygame.KMOD_LCTRL)
+assert not editor.git and not editor.commit_msg
+
 # editor: the cursor stays inside the file
 tab = T.EditorTab("a.py", prefill=False)
 tab.insert_text("one\n\ntwo\n")
@@ -151,6 +272,20 @@ tab.insert_text("one\n\ntwo")
 tab.sel, tab.caret = ((1, 0), (2, 3)), (2, 3)
 tab.indent_lines()                       # the blank line isn't indented
 assert tab.sel == ((1, 0), (2, 7)) and tab.caret == (2, 7)
+tab = T.EditorTab("a.py", prefill=False)
+tab.insert_text("long line\n\nabc\nabcd")
+tab.sel, tab.caret = ((3, 0), (3, 4)), (2, 3)
+tab.move_lines(-1)                       # a caret outside the block lands on a shorter line
+assert tab.caret == (1, 0)
+editor = T.FakeEditor()
+editor.draw(pygame.Surface((640, 600)))
+tab = editor.tab
+tab.buf = tab.buf[:1]                    # cut away since the last frame, mouse still held
+tab.sel, tab.caret, tab.dragging = ((0, 0), (0, 0)), (0, 0), True
+editor.mouse_move((300, 400))
+assert tab.caret[0] == 0
+tab = T.EditorTab("a.py", prefill=False)
+tab.insert_text("one\n\n    two")
 editor = T.FakeEditor()
 editor.tabs, editor.active = [tab], 0
 tab.sel, tab.caret = ((2, 4), (2, 7)), (2, 7)
