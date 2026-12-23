@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.5.1** (also shown in the corner of every screen)
+**Current version: 1.6.0** (also shown in the corner of every screen)
 
 ## Screenshots
 
@@ -85,7 +85,7 @@ Easy, Medium and Hard differ in how long the AI thinks, how fast it moves, how o
 
 ## Default controls
 
-Everything is rebindable under **Settings** (two slots per action). Two-player keys are under Settings > 2 Player Controls. PvE and online play use your single-player keys; only local PvP uses the P1/P2 keys.
+Everything is rebindable under **Settings** (two slots per action). Changes to settings, keys and match rules only take effect when you press **Save**; leaving with unsaved changes asks what to do. Two-player keys are under Settings > 2 Player Controls. PvE and online play use your single-player keys; only local PvP uses the P1/P2 keys.
 
 | Action | Default |
 | --- | --- |
@@ -110,7 +110,7 @@ Saved keybinds only change for a fresh install or after **Reset Keybinds** in Se
 
 Pausing or finishing a game shows an overview: score over time, points and line clears per 15 seconds, tallest block over time, pieces placed as shapes, and pace numbers. 2-player matches compare both players, including pieces/sec, lines/min, singles to Tetrises, level and garbage sent, taken and blocked.
 
-Past games are listed under Menu > History (click one for its full stats). Settings chooses how many to keep (5 by default). Online results say clearly "You won!" or "You lost".
+Past games are listed under Menu > History (click one for its full stats). Settings chooses how many to keep (5 by default, 50 at most). The trash button (or the Delete key) removes one game and **Delete all** removes every game; both ask first, and your high score stays. A match you left partway is listed as unfinished once you start another one or quit. Online results say clearly "You won!" or "You lost".
 
 Pieces come straight from the operating system's random source, so there is no 7-bag: droughts and streaks can happen.
 

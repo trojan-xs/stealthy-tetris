@@ -339,6 +339,116 @@ app.enter_hidden()
 app.update(0.1)
 assert match.time > 0
 
+# local matches left partway are saved as unfinished, once; ones without a piece aren't
+T.update_history(high_score=50, games=[])
+app = T.App()
+app.begin_vs("easy")
+app.begin_vs(None)                       # nothing was placed in the first one
+app.vs.players[1].hard_drop()
+app.begin_vs("hard", "easy")             # replaces it
+app.vs.players[0].hard_drop()
+pygame_quit, pygame.quit = pygame.quit, lambda: None      # (the rest still needs pygame)
+try:
+    app.quit()
+except SystemExit:
+    pass
+pygame.quit = pygame_quit
+assert [(g["result"], g["bot"]) for g in T.load_games()] == [("unfinished", True), ("unfinished", False)]
+app = T.App()
+app.open_history()
+app.draw()
+app.open_game_detail(0)
+app.draw()
+assert app.overview["note"] == "Unfinished"
+
+# History: delete one game or all of them, only after a yes; the high score stays
+def click(app, rect):
+    app.on_mouse_down(SimpleNamespace(pos=rect.center, button=1))
+
+
+T.update_history(high_score=9000, games=[{"score": n} for n in range(4)])
+app = T.App()
+app.open_history()
+scores = lambda: [g["score"] for g in T.load_games()]
+app.history_sel = 1
+app.on_key(pygame.K_DELETE)
+app.draw()
+app.on_key(pygame.K_RETURN)              # Cancel is highlighted first
+assert scores() == [0, 1, 2, 3] and app.state == "history"
+click(app, T.trash_rect(1))
+T.add_game({"score": 7}, 9)              # another window adds a game meanwhile
+click(app, app.question_buttons()[0][2])
+assert scores() == [7, 0, 2, 3] == [g["score"] for g in app.history_games]
+click(app, T.history_button_rects(app.history_games)[1])
+app.on_key(pygame.K_ESCAPE)
+assert len(scores()) == 4
+app.on_key(pygame.K_END)
+app.on_key(pygame.K_DOWN)                # Back
+app.on_key(pygame.K_DOWN)                # Delete all
+app.on_key(pygame.K_RETURN)
+app.on_key(pygame.K_LEFT)
+app.on_key(pygame.K_RETURN)
+app.draw()
+assert scores() == [] and T.load_high_score() == 9000 and app.history_sel == 0
+app.on_key(pygame.K_DELETE)              # nothing to delete
+assert not app.question
+
+# settings change only when saved
+T.update_config(keybinds=dict(T.DEFAULT_BINDINGS), settings={})
+app = T.App()
+app.open_settings()
+app.assign("left", 0, pygame.K_f)
+app.change_history_size(3)
+app.open_vskeys()
+app.assign("p1_left", 0, pygame.K_g)
+app.on_key(pygame.K_ESCAPE)              # back to Settings: nothing is lost, so no question
+assert app.state == "settings" and not app.question and app.unsaved()
+assert T.Bindings().map == app.bindings.map == T.DEFAULT_BINDINGS and T.load_history_size() == 5
+app.on_key(pygame.K_ESCAPE)
+app.on_key(pygame.K_ESCAPE)              # keep editing
+assert app.state == "settings" and app.unsaved()
+app.on_key(pygame.K_ESCAPE)
+app.on_key(pygame.K_RIGHT)               # discard
+app.on_key(pygame.K_RETURN)
+assert app.state == "menu" and app.bindings.map == T.DEFAULT_BINDINGS
+app.open_settings()
+assert not app.unsaved()
+app.assign("left", 0, pygame.K_f)
+app.change_history_size(3)
+app.settings_activate(len(T.ACTIONS) + 3)
+assert T.Bindings().map["left"][0] == app.bindings.map["left"][0] == pygame.K_f and not app.unsaved()
+assert T.load_history_size() == app.history_size == app.game.history_size == 8
+app.assign("left", 0, pygame.K_h)
+assert app.bindings.map["left"][0] == pygame.K_f     # the draft is a copy
+app.close_window()                       # closing the window asks too
+assert app.question
+app.on_key(pygame.K_ESCAPE)
+app.on_key(pygame.K_ESCAPE)
+app.on_key(pygame.K_RETURN)              # save
+assert app.state == "menu" and T.Bindings().map["left"][0] == pygame.K_h
+
+# match rules too
+app.state = "mode3"
+app.open_rules()
+app.rules_change(0, 1)
+assert app.rules == T.load_rules() == T.RULE_DEFAULTS
+app.on_key(pygame.K_ESCAPE)
+app.on_key(pygame.K_RETURN)
+assert app.state == "mode3" and app.rules["a1"] == T.load_rules()["a1"] == 1
+T.update_config(keybinds=dict(T.DEFAULT_BINDINGS), settings={})
+
+# an online pause ending while I'm being asked about unsaved settings says they weren't saved
+app, match = online()
+match.pause_me()
+app.update(0.01)
+app.open_settings(from_pause=True)
+app.assign("left", 0, pygame.K_f)
+app.on_key(pygame.K_ESCAPE)
+match.pause_elapsed = T.NET_PAUSE_LIMIT
+app.update(0.01)
+assert app.state == "vs" and not app.question and app.toast.title == "Settings not saved"
+assert app.bindings.map["left"] == T.DEFAULT_BINDINGS["left"]
+
 # Ctrl+Enter in the commit box commits
 editor = T.FakeEditor()
 editor.show_view("git")
