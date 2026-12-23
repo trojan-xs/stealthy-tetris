@@ -239,6 +239,25 @@ until(lambda: joining.closed, joining)
 app.update(0.01)
 assert app.state == "net" and app.net is None and app.toast.title == "Connection failed"
 
+# two games can't host on the same port
+hosting, port = host()
+second = T.NetSession("host", "A")
+try:
+    second.listen(port)
+    raise AssertionError("two hosts on one port")
+except OSError:
+    hosting.close()
+
+# an online pause that ends while I'm on the 2 player keys page brings me back
+app, match = online()
+match.pause_me()
+app.update(0.01)
+app.open_settings(from_pause=True)
+app.open_vskeys()
+match.pause_elapsed = T.NET_PAUSE_LIMIT
+app.update(0.01)
+assert app.state == "vs" and not match.paused
+
 # a different version of the game is refused
 hosting, port = host()
 visitor = socket.create_connection(("127.0.0.1", port))
