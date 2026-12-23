@@ -205,7 +205,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.5.0"        # shown in the corner of every screen
+VERSION = "1.5.1"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -468,6 +468,7 @@ def clean_game(entry):
             **{field: count_or_zero(entry.get(field)) for field in GAME_NUMBER_FIELDS}}
     result = entry.get("result")
     game["result"] = result if result in GAME_RESULTS else "topped out"
+    game["bot"] = entry.get("bot") is True
     for field in ("holds", "best_clear"):
         game[field] = count_or_zero(entry.get(field))
     game["time"] = min(1e6, float(entry["time"] if is_number(entry.get("time")) else game["seconds"]))
@@ -748,7 +749,7 @@ class Game:
             self.score += points
             self.events.append((self.time, points, kind))
 
-    test = False        # a CPU test game: never touches the high score or history
+    test = False        # a bot played (part of) it: never touches the high score
 
     @property
     def best(self):
@@ -774,7 +775,7 @@ class Game:
     def log_game(self, result):
         """Add this game to the history file, once. Games with no piece placed
         are skipped."""
-        if self.logged or self.pieces == 0 or self.test:
+        if self.logged or self.pieces == 0:
             return
         self.logged = True
         add_game({
@@ -786,6 +787,7 @@ class Game:
             "pieces": self.pieces,
             "peak": self.peak_height,
             "result": result,
+            "bot": self.test,
             "time": round(self.time, 1),
             "holds": self.holds,
             "best_clear": self.best_clear,
@@ -1068,7 +1070,7 @@ class VsMatch:
         self.ai_left, self.ai = self.levels
         if level:
             self.mark_ready(i)       # a CPU never makes anyone wait
-        self.test = True             # a swapped match is a test: not saved
+        self.test = True             # a swapped match is marked as a bot game
 
     def label(self, i):
         if self.levels[i]:
@@ -1226,6 +1228,7 @@ def vs_entry(match):
     return {
         "when": datetime.now().isoformat(timespec="seconds"),
         "mode": "pve" if (match.ai and not match.test and match.humans == [0]) else "pvp",
+        "bot": match.test,
         "score": players[0]["score"], "lines": players[0]["lines"], "level": 1,
         "seconds": int(match.time), "pieces": players[0]["pieces"], "peak": 0,
         "result": VS_RESULTS[match.winner], "time": round(match.time, 1),
@@ -2310,7 +2313,7 @@ def build_overview(game):
 
 def build_history_overview(entry, best):
     """Overview of a saved game, opened from the History page."""
-    note = ("Topped out" if entry["result"] == "topped out" else "Quit")
+    note = ("Bot game" if entry["bot"] else "Topped out" if entry["result"] == "topped out" else "Quit")
     return overview_from(history_data(entry), over=True, history=True,
                          title=format_when(entry["when"]), new_record=False,
                          best=best, note=note)
@@ -7195,7 +7198,7 @@ class App:
                 self.solo_level = level
                 self.solo_ai = AIController(level) if level else None
                 if level:
-                    self.game.test = True    # CPU-played games never reach the records
+                    self.game.test = True    # CPU-played games never set the high score
                 self.reset_inputs()
             else:
                 level = cycle[(cycle.index(self.vs.levels[row]) + d) % 4]
@@ -7263,11 +7266,11 @@ class App:
     def draw_dev(self):
         s, f = self.screen, self.fonts
         self.draw_page("Test menu", 100)
-        self.draw_hint("Swap who plays - applies at once. Esc resumes. Not saved to scores or History."
+        self.draw_hint("Swap who plays - applies at once. Esc resumes. Doesn't count for the high score."
                        if self.dev_mode in self.LIVE_MODES else
-                       "Pick a CPU level; it plays a solo game. Not saved to scores or History."
+                       "Pick a CPU level; it plays a solo game. Doesn't count for the high score."
                        if self.dev_mode == "solo" else
-                       "Pick who plays each board. Test matches aren't saved to History.", 176)
+                       "Pick who plays each board. The result is saved in History.", 176)
         for i, (label, value) in enumerate(self.dev_rows()):
             r, sel = self.dev_rect(i), i == self.dev_row
             if sel:
@@ -7889,7 +7892,7 @@ class App:
         self.vs_cursor = 0
         if not m.logged:
             m.logged = True
-            if not (m.test or m.waiting):  # test matches and ones that never began aren't saved
+            if not m.waiting:              # (one that never began isn't saved)
                 add_game(vs_entry(m), self.history_size)
 
     def vs_activate(self, action):
@@ -8202,15 +8205,19 @@ class App:
                                  border_radius=6)
             if self.history_scroll + i == self.history_sel:
                 draw_box(s, (30, y - 2, WIDTH - 60, HISTORY_ROW_H - 2), SELECT_BG, ACCENT, 1, 6)
-            is_best = game["mode"] == "solo" and game["score"] > 0 and game["score"] == best
+            is_best = game["mode"] == "solo" and not game["bot"] and game["score"] > 0 and game["score"] == best
             if game["mode"] in ("pvp", "pve"):
                 a, b = (p["score"] for p in game["vs"]["players"])
                 if game["mode"] == "pve":
                     who = {"p1 won": "won", "p2 won": "lost"}.get(game["result"], "draw")
                     tag = f"PvE {AI_LEVELS[game['vs']['ai']]['label']}: {who}"
+                elif game["bot"] and not game["vs"]["online"]:
+                    winner = game["vs"]["winner"]
+                    tag = f"{game['vs']['names'][winner - 1]} won" if winner else "Bot game: draw"
                 elif game["vs"].get("names"):
                     who = {"p1 won": "won", "p2 won": "lost"}.get(game["result"], "draw")
-                    tag = f"vs {fit_text(f.small, game['vs']['names'][1], 84)}: {who}"
+                    me, width = ("Bot vs", 54) if game["bot"] else ("vs", 84)
+                    tag = f"{me} {fit_text(f.small, game['vs']['names'][1], width)}: {who}"
                 else:
                     who = {"p1 won": "P1 won", "p2 won": "P2 won"}.get(game["result"], "Draw")
                     tag = f"PvP: {who}"
@@ -8219,7 +8226,8 @@ class App:
             else:
                 cells = (format_when(game["when"]), f"{game['score']:,}", str(game["lines"]),
                          str(game["level"]), fmt_time(game["seconds"]),
-                         "Topped out" if game["result"] == "topped out" else "Quit")
+                         ("Bot: " if game["bot"] else "")
+                         + ("Topped out" if game["result"] == "topped out" else "Quit"))
             for (label, x, align), text in zip(HISTORY_COLUMNS, cells):
                 color = ACCENT if (is_best and label == "Score") else TEXT
                 surf = f.small.render(text, True, color)

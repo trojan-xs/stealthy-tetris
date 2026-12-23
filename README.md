@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.5.0** (also shown in the corner of every screen)
+**Current version: 1.5.1** (also shown in the corner of every screen)
 
 ## Screenshots
 
@@ -144,7 +144,7 @@ Older `tetris_keybinds.json` and `tetris_history.json` files are migrated and me
 
 ## Hidden test menus
 
-For testing, press Backspace 5 times during any game to swap who plays each board (a person or a CPU level) at any time. On Settings it starts a solo CPU game; on the 2 Player pages it starts a two-CPU match. Test games are never saved.
+For testing, press Backspace 5 times during any game to swap who plays each board (a person or a CPU level) at any time. On Settings it starts a solo CPU game; on the 2 Player pages it starts a two-CPU match. These games are listed in History as bot games and never count for the high score.
 
 ## Project layout and tests
 

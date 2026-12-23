@@ -312,6 +312,26 @@ app.begin_game(new=True)
 app.game.score = 10 ** 9
 assert app.game.best == app.game.high_score == T.load_high_score()
 
+# games a bot played are in the history, marked, and never touch the high score
+T.update_history(high_score=50, games=[])
+app.game.pieces = 1
+app.game.end_game()                      # the solo test game above
+app.begin_vs("hard", "easy")             # bot against bot
+app.vs.start_in, app.vs.players[0].game_over = 0, True
+app.update(0.01)
+app, match = online()                    # a bot plays my online board
+match.set_level(0, "easy")
+match.forfeit()
+app.net_close()
+app.open_history()
+app.draw()
+assert [g["bot"] for g in app.history_games] == [True] * 3 and T.load_high_score() == 50
+assert [g["result"] for g in app.history_games] == ["p2 won", "p2 won", "topped out"]
+assert app.history_games[1]["vs"]["names"] == ["CPU Easy", "CPU Hard"]
+for index in range(3):
+    app.open_game_detail(index)
+    app.draw()
+
 # an online match keeps running when the test menu is hidden behind the fake editor
 app, match = online()
 app.open_live_dev()
