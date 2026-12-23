@@ -130,6 +130,8 @@ Created next to the script (leading dot, so hidden on macOS and Linux):
 - `.tetris_keybinds.json` for keybinds and settings (including LAN name, port and match rules)
 - `.tetris_history.json` for the high score and past games
 
+If one is damaged, it is kept as `<name>.bad` and the game starts a new one.
+
 Older `tetris_keybinds.json` and `tetris_history.json` files are migrated and merged automatically. These files are in `.gitignore`.
 
 ## Hidden test menus

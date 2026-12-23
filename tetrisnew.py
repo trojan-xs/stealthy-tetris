@@ -237,7 +237,7 @@ def rules_summary(rules):
 GARBAGE_COLOR = (112, 116, 130)
 VS_COLORS = ((90, 150, 230), (240, 130, 90))   # player 1 blue, player 2 orange
 VS_START_DELAY = 3.0     # seconds of 3-2-1 before a match starts
-VS_INPUT_LOCK = 1.0      # seconds a finished match ignores the keyboard (no accidental rematch)
+VS_INPUT_LOCK = 1.0      # seconds a finished game ignores the keyboard (no accidental restart)
 VS_SPEEDUP = 40.0        # gravity speeds up every this many seconds
 VS_SAMPLES = 60          # points per saved curve
 VS_RESULTS = {1: "p1 won", 2: "p2 won", 0: "draw"}
@@ -284,23 +284,50 @@ def fit_text(font, text, max_w):
     return text
 
 
+save_problems = []       # messages for the player, shown by App.update
+unreadable = set()       # files that wouldn't open: never written, they may hold good data
+
+
 def read_json(path):
-    """A JSON file as a dict ({} if missing, unreadable or not an object)."""
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
+    """A JSON file as a dict ({} if missing or unreadable). A damaged file is
+    kept as <name>.bad, so the next save can't overwrite it."""
+    for attempt in range(5):
+        try:
+            data = json.loads(path.read_text())
+            if isinstance(data, dict):
+                return data
+        except FileNotFoundError:
+            return {}
+        except OSError:                  # maybe a virus scanner has it open: try again
+            time.sleep(0.02)
+            continue
+        except ValueError:
+            pass
+        try:
+            path.replace(path.with_name(path.name + ".bad"))
+        except OSError:
+            break
+        save_problems.append(f"Damaged file kept as {path.name}.bad")
         return {}
-    return data if isinstance(data, dict) else {}
+    # shortcut: no saving to this file until a restart, reload it here if that ever annoys
+    unreadable.add(path)
+    save_problems.append(f"Can't open {path.name}. Not saving until you restart.")
+    return {}
 
 
 def write_json(path, data):
-    """Write through a temporary file so a crash can't leave half a file."""
+    """Write through a temporary file so a crash can't leave half a file.
+    Returns True when it was saved."""
+    if path in unreadable:
+        return False
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_text(json.dumps(data, indent=2))
         tmp.replace(path)
     except OSError:
-        pass
+        save_problems.append(f"Couldn't save {path.name}")
+        return False
+    return True
 
 
 def read_config():
@@ -402,8 +429,8 @@ def migrate_legacy_file(new_file, merge):
         old, new = read_json(old_file), read_json(new_file)
         if not old:                      # unreadable or empty: nothing to carry over
             return
-        write_json(new_file, merge(old, new, old_file.stat().st_mtime > new_file.stat().st_mtime))
-        old_file.unlink()
+        if write_json(new_file, merge(old, new, old_file.stat().st_mtime > new_file.stat().st_mtime)):
+            old_file.unlink()
     except OSError:
         pass
 
@@ -6554,7 +6581,7 @@ class App:
         self.vs = None               # the running VsMatch
         self.vs_input = [PlayerInput(), PlayerInput()]
         self.vs_cursor = 0
-        self.vs_end_at = 0           # when the match ended (ticks), for the input lock
+        self.vs_end_at = 0           # when the game or match ended (ticks), for the input lock
         self.vk_row = 0              # 2 player controls page
         self.vk_col = 0
         self.wide = False            # window is the two-board size
@@ -7488,6 +7515,9 @@ class App:
             if key in (pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_SPACE, *ENTER_KEYS):
                 self.overview_activate("back")
             return
+        if (over and key != pygame.K_ESCAPE
+                and pygame.time.get_ticks() < self.vs_end_at + VS_INPUT_LOCK * 1000):
+            return              # the player is still mashing keys
         watching = self.overview.get("vs") == "watch"
         if not over and not watching and "pause" in self.bindings.actions_for_key(key):
             self.overview_activate("resume")  # the pause key toggles pause
@@ -7659,6 +7689,8 @@ class App:
         if key == pygame.K_ESCAPE:
             self.go_menu()
             return
+        if game.game_over and not self.over_shown:
+            return              # it ended this very frame: the overview opens next
         buttons = overlay_buttons(game)
         if buttons and "pause" not in self.bindings.actions_for_key(key):
             if menu_step(key):
@@ -8100,6 +8132,9 @@ class App:
 
     def update(self, dt):
         self.net_pump(dt)       # online messages keep flowing on every screen
+        if save_problems and not self.hidden:
+            self.toast.show("Problem with a save file", save_problems[-1])
+            save_problems.clear()
         if self.hidden:
             self.boss.tick(dt * 1000)  # cursor blink
             down = pygame.key.get_pressed()    # held Backspace / Delete keep deleting
@@ -8133,6 +8168,7 @@ class App:
         if game.game_over:
             if not self.over_shown:
                 self.over_shown = True
+                self.vs_end_at = pygame.time.get_ticks()
                 self.open_overview()
         elif game.paused:
             self.open_overview()

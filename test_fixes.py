@@ -93,6 +93,53 @@ assert T.clean_game({"mode": "pve", "vs": {"ai": [1]}})["vs"] is None
 T.update_config(keybinds={"left": [10 ** 20, None]})
 assert T.Bindings().map["left"] == [None, None]
 
+# a damaged save file is kept aside, not overwritten
+T.HISTORY_FILE.write_text('{"high_score": 9000, "games": [')
+T.save_problems.clear()
+T.update_history(high_score=10)
+assert Path(folder.name, "history.json.bad").read_text().startswith('{"high_score": 9000')
+assert T.load_high_score() == 10 and len(T.save_problems) == 1
+app = T.App()
+app.update(0.01)
+assert "history.json.bad" in app.toast.detail and not T.save_problems
+
+# a save file that won't open is never written over, even once it opens again
+T.HISTORY_FILE.write_text('{"high_score": 9000}')
+read_text = Path.read_text
+def locked(path, *args, **kwargs):
+    raise PermissionError
+Path.read_text = locked
+app = T.App()
+Path.read_text = read_text
+app.game.score, app.game.pieces = 20, 1
+app.game.end_game()
+assert T.load_high_score() == 9000 and "Can't open" in T.save_problems[0]
+T.unreadable.clear()
+
+# a legacy file is only deleted once its contents are saved
+old_file = Path(folder.name, "x.json")
+old_file.write_text('{"high_score": 5}')
+new_file = Path(folder.name, ".x.json")
+new_file.write_text("{}")
+T.unreadable.add(new_file)
+T.migrate_legacy_file(new_file, T.merge_history_files)
+assert old_file.exists()
+T.unreadable.clear()
+
+# mashing hard drop doesn't skip the solo game-over screen
+app = T.App()
+app.begin_game(new=True)
+while not app.game.game_over:
+    app.on_key(pygame.K_RETURN)
+app.on_key(pygame.K_RETURN)              # once more in the same frame
+app.update(0.01)
+for key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_r):
+    app.on_key(key)
+assert app.state == "overview" and app.game.game_over
+app.vs_end_at -= 1000                    # a second later Enter restarts
+app.on_key(pygame.K_RETURN)
+assert app.state == "playing" and not app.game.game_over
+
 # editor: the cursor stays inside the file
 tab = T.EditorTab("a.py", prefill=False)
 tab.insert_text("one\n\ntwo\n")
