@@ -470,7 +470,7 @@ def clean_game(entry):
     game["result"] = result if result in GAME_RESULTS else "topped out"
     for field in ("holds", "best_clear"):
         game[field] = count_or_zero(entry.get(field))
-    game["time"] = float(entry["time"] if is_number(entry.get("time")) else game["seconds"])
+    game["time"] = min(1e6, float(entry["time"] if is_number(entry.get("time")) else game["seconds"]))
     game["detail"] = clean_detail(entry)
     game["vs"] = clean_vs(entry)
     game["mode"] = game["vs"]["mode"] if game["vs"] else "solo"
@@ -628,7 +628,9 @@ class Bindings:
         update_config(keybinds=self.map)
 
     def reset(self):
-        self.map = {a: list(k) for a, k in DEFAULT_BINDINGS.items()}
+        """The single player and shared keys (reset_vs does the 2 player ones)."""
+        self.map.update({a: list(k) for a, k in DEFAULT_BINDINGS.items()
+                         if a not in DEFAULT_VS_BINDINGS})
         self.save()
 
     def keys(self, action):
@@ -753,9 +755,11 @@ class Game:
         if self.test:
             return False
         if self.score > self.high_score:
-            self.high_score = self.score
-            update_history(high_score=self.high_score)
-            return True
+            saved = load_high_score()        # another window may have set a better one
+            self.high_score = max(self.score, saved)
+            if self.score > saved:
+                update_history(high_score=self.score)
+                return True
         return False
 
     def end_game(self):
@@ -1439,7 +1443,7 @@ def ping_quality(ms):
     return "good" if ms < PING_GOOD else "ok" if ms < PING_OK else "bad"
 
 
-NET_TIMEOUT = 6.0            # no message for this long = disconnected
+NET_TIMEOUT = 20.0           # no message for this long = disconnected (a frozen window sends none)
 NET_CONNECT_TIMEOUT = 5.0
 NET_MAX_BUFFER = 262144
 NET_LOG_WAIT = 1.5           # wait this long for the opponent's final stats
@@ -1650,7 +1654,7 @@ class NetSession:
         try:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("", port))
-            sock.listen(1)
+            sock.listen(5)
             sock.setblocking(False)
         except OSError:
             sock.close()
@@ -1672,9 +1676,7 @@ class NetSession:
     def _attach(self, sock):
         self.link = NetLink(sock)
         self.link.send({"t": "hello", "v": NET_PROTOCOL, "name": self.my_name})
-        if self.listener is not None:           # one opponent only
-            self.listener.close()
-            self.listener = None
+        self.hello_by = time.monotonic() + NET_CONNECT_TIMEOUT
 
     # -- per frame ----------------------------------------------------------------
     def poll(self):
@@ -1686,7 +1688,7 @@ class NetSession:
                 try:
                     sock, _ = self.listener.accept()
                     self._attach(sock)
-                except (BlockingIOError, InterruptedError):
+                except (BlockingIOError, InterruptedError, ConnectionError):
                     pass
                 except OSError as err:
                     self.fail(str(err))
@@ -1710,10 +1712,18 @@ class NetSession:
                 if self.opp_name.casefold() == self.my_name.casefold():
                     self.opp_name = clean_net_name(self.opp_name[:NET_MAX_NAME - 4] + " (2)")
                 self.state = "ready"
+                if self.listener is not None:           # one opponent only
+                    self.listener.close()
+                    self.listener = None
             elif self.state == "ready":
                 out.append(msg)
-        if self.link.closed and self.state != "ready":
-            self.fail(self.link.reason or "connection lost")
+        if self.state != "ready":
+            if self.listener is None:
+                if self.link.closed:
+                    self.fail(self.link.reason or "connection lost")
+            elif self.link.closed or time.monotonic() > self.hello_by:
+                self.link.close()           # a stray visitor, not the game: keep hosting
+                self.link = None
         return out
 
     def fail(self, text):
@@ -2181,7 +2191,7 @@ def draw_buttons(screen, fonts, buttons, cursor):
         blit_text(screen, fonts.normal, label, TEXT if focused else DIM, center=rect.center)
 
 
-def draw_game(screen, game, bindings, fonts, cursor=0):
+def draw_game(screen, game, fonts, cursor=0):
     screen.fill(PANEL_BG)
 
     draw_board(screen, game, BOARD_X)
@@ -2212,21 +2222,13 @@ def draw_game(screen, game, bindings, fonts, cursor=0):
         screen.blit(fonts.normal.render(str(value), True, TEXT), (rx, sy + 18))
         sy += 56
 
-    # overlays
-    if game.game_over or game.paused:
+    # overlay (the pause screen is the overview)
+    if game.game_over:
         screen.blit(veil((BOARD_W, BOARD_H), (0, 0, 0, 170)), (BOARD_X, 0))
-        if game.game_over:
-            title = "Game Over"
-            lines = (["New High Score!"] if game.new_record else [])
-            lines += ["Press R or Enter to restart", "O: overview    Esc: menu"]
-        else:
-            title = "Paused"
-            pause_keys = bindings.keys("pause")
-            lines = ([f"Press {key_label(pause_keys[0])} to resume"]
-                     if pause_keys else [])
-            lines += ["Esc for menu", "Up/Down + Enter to choose"]
+        lines = (["New High Score!"] if game.new_record else [])
+        lines += ["Press R or Enter to restart", "O: overview    Esc: menu"]
         cx = BOARD_X + BOARD_W // 2
-        blit_centered(screen, fonts.big, title, TEXT, cx, BOARD_H // 2 - 50)
+        blit_centered(screen, fonts.big, "Game Over", TEXT, cx, BOARD_H // 2 - 50)
         for i, line in enumerate(lines):
             color = ACCENT if line == "New High Score!" else DIM
             blit_centered(screen, fonts.small, line, color, cx, BOARD_H // 2 + 10 + i * 24)
@@ -3322,7 +3324,7 @@ _TOKEN_RE = re.compile(r"(#.*)|(f?\"[^\"]*\"?|f?'[^']*'?)|(\b\d+(?:\.\d+)?\b)|([
 # VS Code "Dark+" colours
 VS_TITLE, VS_ACTIVITY, VS_SIDE = (60, 60, 60), (51, 51, 51), (37, 37, 38)
 VS_EDITOR, VS_TAB_IDLE, VS_STATUS = (30, 30, 30), (45, 45, 45), (0, 122, 204)
-VS_TEXT, VS_DIM, VS_LINE_HL, VS_LIST_SEL = (204, 204, 204), (133, 133, 133), (40, 40, 40), (55, 55, 61)
+VS_TEXT, VS_LINE_HL, VS_LIST_SEL = (204, 204, 204), (40, 40, 40), (55, 55, 61)
 VS_BORDER = (24, 24, 24)
 VS_STATUS_DEBUG = (204, 102, 0)
 VS_WIDGET, VS_WIDGET_BORDER, VS_ACCENT = (37, 37, 38), (69, 69, 69), (4, 57, 94)
@@ -3923,7 +3925,9 @@ class EditorTab:
         self.buf[l1 + delta:l1 + delta] = block
         end = (len(self.buf) - 1, len(self.text(-1)))
         # a highlight can end at the start of the line below the block: stay inside the file
-        shift = lambda p: min((p[0] + delta, p[1]), end)
+        def shift(p):
+            line, col = min((p[0] + delta, p[1]), end)
+            return line, min(col, len(self.text(line)))
         self.caret = shift(self.caret)
         if self.sel:
             self.sel = (shift(self.sel[0]), shift(self.sel[1]))
@@ -4258,7 +4262,8 @@ class EditorTab:
         rows_map = lay.get("rows_map") or []
         row = (y - lay["y0"]) // lay["lh"]
         if rows_map:
-            i = rows_map[max(0, min(row, len(rows_map) - 1))]
+            # (the file may have become shorter since it was drawn)
+            i = min(rows_map[max(0, min(row, len(rows_map) - 1))], len(self.buf) - 1)
         else:
             i = max(lay["top"], min(lay["top"] + row, len(self.buf) - 1))
         head = (i, self.col_at(self.text(i), x, font))
@@ -5098,6 +5103,8 @@ class FakeEditor:
                     tb.scroll_by(-1 if key == K.K_UP else 1)
                 else:
                     tb.move(key, shift, True)
+            elif key == K.K_RETURN and self.side_focus == "commit":
+                self.do_commit()
             elif key == K.K_RETURN:
                 tb.insert_line()
             elif key == K.K_LEFTBRACKET:
@@ -5154,7 +5161,7 @@ class FakeEditor:
             tb.popup = None
             return
         if not self.typing:                      # hackertype: any other key types one character
-            if key == K.K_ESCAPE or K.K_F1 <= key <= K.K_F12 or key in (
+            if K.K_F1 <= key <= K.K_F12 or key in (
                     K.K_INSERT, K.K_PRINT, K.K_PAUSE, K.K_NUMLOCK, K.K_SCROLLOCK, K.K_LGUI, K.K_RGUI,
                     K.K_MENU):
                 return
@@ -5172,8 +5179,6 @@ class FakeEditor:
                 tb.indent_lines(True)
             else:
                 tb.tab()
-        elif key == K.K_SPACE and ctrl:
-            tb.update_popup(force=True)
         elif uni and uni.isprintable():
             tb.type_char(uni)
             tb.update_popup()
@@ -5306,8 +5311,6 @@ class FakeEditor:
             self.tabs, self.active = [keep], 0
         elif name == "closeright":
             del self.tabs[self.active + 1:]
-        elif name == "revealtab":
-            self.show_view("explorer") if not self.sidebar or self.view != "explorer" else None
         else:
             self.run_command(name)
 
@@ -5465,8 +5468,6 @@ class FakeEditor:
                     tb.dtop = max(0, int(frac * len(tb.diff) - rows / 2))
                 else:
                     tb.top = max(0, min(max(0, len(tb.buf) - rows + 3), int(frac * len(tb.buf) - rows / 2)))
-                return
-            if x < self.ACTIVITY_W + lay["side"]:
                 return
             for r_, line in self.rects.get("folds", []):
                 if r_.collidepoint(pos) and button == 1:
@@ -6511,13 +6512,8 @@ def vk_button_rect(j):
 
 
 def overlay_buttons(game):
-    """Clickable buttons on the pause / game-over overlay: [(label, action, rect)]."""
-    if game.game_over:
-        specs = [("Restart", "restart"), ("Overview", "overview"), ("Menu", "menu")]
-    elif game.paused:
-        specs = [("Resume", "resume"), ("Menu", "menu")]
-    else:
-        specs = []
+    """Clickable buttons on the game-over overlay: [(label, action, rect)]."""
+    specs = [("Restart", "restart"), ("Overview", "overview"), ("Menu", "menu")] if game.game_over else []
     return button_column(specs, BOARD_X + BOARD_W // 2, 416)
 
 
@@ -6550,7 +6546,7 @@ class App:
 
         self.solo_input = PlayerInput()
 
-        self.overlay_cursor = 0  # highlighted pause / game-over button
+        self.overlay_cursor = 0  # highlighted game-over button
         self.overview = None
         self.overview_cursor = 0
         self.over_shown = False   # game-over overview already shown for this game
@@ -6946,6 +6942,8 @@ class App:
         self.state = "net"
 
     def net_close(self):
+        if isinstance(self.vs, NetMatch) and self.vs.over and not self.vs.logged:
+            self.on_vs_over()          # left before the opponent's final numbers came
         if self.net is not None:
             self.net.close()
         self.net = None
@@ -6978,8 +6976,8 @@ class App:
         msgs = s.poll()
         m = self.vs if isinstance(self.vs, NetMatch) and self.vs.session is s else None
         if self.state == "net_wait":
-            if s.state == "failed":
-                self.toast.show("Connection failed", s.error or "Couldn't connect.")
+            if s.state == "failed" or (s.state == "ready" and s.closed):
+                self.toast.show("Connection failed", s.error or "The other player left.")
                 self.net_close()
                 self.state = "net"
                 return
@@ -7534,11 +7532,7 @@ class App:
             self.overview_activate("restart")
 
     def overlay_activate(self, action):
-        game = self.game
-        if action == "resume":
-            game.paused = False
-            self.reset_inputs()
-        elif action == "restart":
+        if action == "restart":
             self.begin_game(new=True)
         elif action == "overview":
             self.open_overview()
@@ -7882,11 +7876,7 @@ class App:
                 add_game(vs_entry(m), self.history_size)
 
     def vs_activate(self, action):
-        m = self.vs
-        if action == "resume":
-            m.paused = False
-            self.reset_inputs()
-        elif action in ("restart", "rematch"):
+        if action in ("restart", "rematch"):
             self.restart_vs()
         elif action == "stats":
             self.open_vs_overview()
@@ -8333,7 +8323,7 @@ class App:
             self.boss.draw(self.window)
             return
         if self.state == "playing":
-            draw_game(self.screen, self.game, self.bindings, self.fonts, self.overlay_cursor)
+            draw_game(self.screen, self.game, self.fonts, self.overlay_cursor)
         elif self.state == "overview":
             draw_overview(self.screen, self.fonts, self.overview, self.overview_cursor)
         elif self.state == "vs":
