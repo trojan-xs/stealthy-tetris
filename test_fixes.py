@@ -53,6 +53,15 @@ app.update(0.01)
 app.on_key(pygame.K_r)
 assert not match.rematch_me
 
+# the opponent's numbers arrive after my pause screen opens: it shows them
+app, match = online()
+match.pause_me()
+app.update(0.01)
+numbers = dict(T.vs_player_data(match.players[0], 1.0), score=777)
+app.net.poll = lambda: [{"t": "pstats", "d": numbers}]
+app.update(0.01)
+assert app.overview["players"][1]["score"] == 777
+
 # topping out with a hard drop waits for the opponent's numbers before logging
 app, match = online()
 game = match.players[0]
@@ -273,6 +282,43 @@ match.forfeit()
 app.go_menu()
 assert app.vs is None and [g["result"] for g in T.load_games()] == ["p2 won"]
 
+# leaving an online match partway is a loss in my own history; before the start it is nothing
+for waiting, saved in ((False, ["p2 won"]), (True, [])):
+    T.update_history(games=[])
+    app, match = online()
+    sent = []
+    match.waiting, app.net.send = waiting, sent.append
+    app.go_menu()
+    assert app.vs is None and [g["result"] for g in T.load_games()] == saved
+    assert any(msg["t"] == "over" for msg in sent) != waiting
+# ... but if the opponent's connection dropped first, I win
+app, match = online()
+app.net.closed = True
+app.net_close()
+assert T.load_games()[0]["result"] == "p1 won"
+
+# an opponent who leaves before the start isn't a win
+T.update_history(games=[])
+app, match = online()
+match.waiting = True
+match.opponent_left()
+app.update(0.01)
+assert match.logged and not T.load_games()
+
+# a CPU test game's score is never shown as the best score
+app = T.App()
+app.solo_level = "easy"
+app.begin_game(new=True)
+app.game.score = 10 ** 9
+assert app.game.best == app.game.high_score == T.load_high_score()
+
+# an online match keeps running when the test menu is hidden behind the fake editor
+app, match = online()
+app.open_live_dev()
+app.enter_hidden()
+app.update(0.1)
+assert match.time > 0
+
 # Ctrl+Enter in the commit box commits
 editor = T.FakeEditor()
 editor.show_view("git")
@@ -312,5 +358,31 @@ editor.open_find(True)
 editor.find["r"] = ""
 editor.find_replace(everything=True)
 assert tab.text(2) == "    " and tab.caret == (2, 4) and tab.sel is None
+# complete strings of any length aren't marked as errors, unfinished ones are
+assert not T.line_problem('x = "abc" + "ab"') and not T.line_problem("x = 'abc'")
+assert not T.line_problem('x = "(" + "#["')
+assert "unterminated" in T.line_problem('x = "abc')[1]
+
+# held Backspace deletes in the box I'm typing in, not in the file behind it
+editor = T.FakeEditor()
+editor.open_find()
+editor.find["q"] = "abcdef"
+before = list(editor.tab.buf)
+editor.hold_delete(0.5, True, False)
+editor.hold_delete(0.1, True, False)
+assert len(editor.find["q"]) < 6 and editor.tab.buf == before
+
+# a word suggestion left over from before a paste or a jump is dropped
+for shortcut in (pygame.K_v, pygame.K_LEFT):
+    editor = T.FakeEditor()
+    editor.new_file()
+    editor.typing, editor.clip = True, "xyz"
+    for ch in "x pri":
+        editor.key(ord(ch), ch, 0)
+    assert editor.tab.popup
+    editor.key(shortcut, "", pygame.KMOD_LCTRL)
+    editor.key(pygame.K_RETURN, "\r", 0)
+    assert "print" not in editor.tab.text(0) + editor.tab.text(1)
+
 folder.cleanup()
 print("ok")

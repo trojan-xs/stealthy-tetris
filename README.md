@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.4.3** (also shown in the corner of every screen)
+**Current version: 1.5.0** (also shown in the corner of every screen)
 
 ## Screenshots
 
@@ -19,6 +19,8 @@ VS Code editor.
 | "Get ready" screen shows your keys on a keyboard | Match rules: garbage per clear, cap, cancel, holes |
 | ![Keys page](docs/keys.png) | ![Difficulty](docs/difficulty.png) |
 | Rebindable 2-player keys | Computer difficulty |
+| ![Online match](docs/online.png) | ![History](docs/history.png) |
+| Online match with ping and pauses left | History: click a game for its full stats |
 
 ### The boss key screen
 
@@ -31,14 +33,20 @@ And the command palette (Ctrl+Shift+P):
 
 ![Command palette](docs/decoy-palette.png)
 
-## Run it
+## Install and run
+
+1. Install [Python](https://www.python.org/downloads/) 3.9 or newer. On Windows, tick "Add python.exe to PATH" in the installer.
+2. Download the source code (zip) of the [latest release](https://github.com/trojan-xs/stealthy-tetris/releases/latest) and unzip it.
+3. Open a terminal in that folder and run:
 
 ```
-pip install pygame
+python -m pip install pygame
 python tetrisnew.py
 ```
 
-Requires Python 3.9+ and pygame 2.x. Nothing else to install; online play uses plain TCP from the standard library.
+On macOS and Linux the command may be `python3` instead of `python`.
+
+To update, replace `tetrisnew.py` with the new one. Your scores and keys are kept in separate files (see [Saved files](#saved-files)).
 
 Everything works with both the mouse and the keyboard.
 
@@ -68,7 +76,7 @@ Clearing 2, 3 or 4 lines sends 1, 2 or 4 garbage rows to the other player. Your 
 - Works on the same network. Over the internet you need a VPN such as Tailscale or ZeroTier, or port forwarding.
 - Live **ping** under the opponent's board, coloured good / ok / bad.
 - **Pausing**: each player holds up to 3 pauses and earns one per minute played. A pause lasts at most 3 minutes and ends with a 3 second countdown. The other player sees who paused, both stat screens, pauses left, and can send a friendly **nudge**.
-- Esc twice (or the Forfeit button) forfeits. A disconnect counts as a win for the other side.
+- Esc twice (or the Forfeit button) forfeits. Leaving or closing the game during a match counts as a loss for you and a win for the other player. Leaving on the Get ready screen counts for nobody.
 - Both players need the same version of the game.
 
 ### Computer opponent
@@ -113,7 +121,7 @@ Pieces come straight from the operating system's random source, so there is no 7
 - Clicking another window also shows the editor and pauses a running solo or local game (an online match keeps running).
 - The editor is a VS Code lookalike: menus, Explorer, tabs (Ctrl+N new, Ctrl+W close, Ctrl+Tab next, Ctrl+S save, Ctrl+B sidebar, Ctrl+J terminal), breadcrumbs, minimap and status bar.
 - In **hackertype** mode each key press types one more character of generated Python at the cursor. Click to move the cursor; arrows, Backspace and Delete work; Ctrl+A selects all.
-- v1.4.1 editor features (use the **left** Ctrl, since Right Ctrl is the boss key): command palette (Ctrl+Shift+P), quick open (Ctrl+P), go to line (Ctrl+G), find and replace (Ctrl+F / Ctrl+H, F3), comment toggle (Ctrl+/), move / duplicate / delete line (Alt+Up/Down, Shift+Alt+Down, Ctrl+Shift+K), Ctrl+D, code folding, bracket colouring and matching, squiggly problems with a Problems panel, hover tooltips, zoom (Ctrl+= / - / 0).
+- Editor features (use the **left** Ctrl, since Right Ctrl is the boss key): command palette (Ctrl+Shift+P), quick open (Ctrl+P), go to line (Ctrl+G), find and replace (Ctrl+F / Ctrl+H, F3), comment toggle (Ctrl+/), move / duplicate / delete line (Alt+Up/Down, Shift+Alt+Down, Ctrl+Shift+K), Ctrl+D, code folding, bracket colouring and matching, squiggly problems with a Problems panel, hover tooltips, zoom (Ctrl+= / - / 0).
 - Sidebar views: Explorer (with git status letters), Search, Source Control (stage, commit, diff tabs), Run and Debug, Extensions. F5 "runs" the file and turns the status bar orange.
 - The terminal (Ctrl+`) is a working fake shell (`ls`, `cd`, `git`, `python`, `pytest`, `pip` ...); in hackertype mode it spells out commands for you.
 - Right-click menus, drag-to-reorder tabs, submenus, clickable status bar items and notification pop-ups.
@@ -138,6 +146,10 @@ Older `tetris_keybinds.json` and `tetris_history.json` files are migrated and me
 
 For testing, press Backspace 5 times during any game to swap who plays each board (a person or a CPU level) at any time. On Settings it starts a solo CPU game; on the 2 Player pages it starts a two-CPU match. Test games are never saved.
 
-## Project layout
+## Project layout and tests
 
-The whole game is in `tetrisnew.py`. `python test_tetris.py` checks the computer player's drop logic and online attack sizes; `python test_fixes.py` checks scoring, garbage, saves, online play and fixed bugs.
+The whole game is in `tetrisnew.py`. `python test_tetris.py` checks the computer player's drop logic and online attack sizes; `python test_fixes.py` checks scoring, garbage, saves, online play and fixed bugs. GitHub runs both on Windows and Linux for every pull request.
+
+## License
+
+[MIT](LICENSE)
