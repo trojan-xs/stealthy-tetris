@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.4.2** (also shown in the corner of every screen)
+**Current version: 1.4.3** (also shown in the corner of every screen)
 
 ## Screenshots
 

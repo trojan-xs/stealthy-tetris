@@ -205,7 +205,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.4.2"        # shown in the corner of every screen
+VERSION = "1.4.3"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -315,14 +315,14 @@ def read_json(path):
     return {}
 
 
-def write_json(path, data):
+def write_json(path, data, indent=None):
     """Write through a temporary file so a crash can't leave half a file.
     Returns True when it was saved."""
     if path in unreadable:
         return False
     tmp = path.with_name(path.name + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, indent=2))
+        tmp.write_text(json.dumps(data, indent=indent))
         tmp.replace(path)
     except OSError:
         save_problems.append(f"Couldn't save {path.name}")
@@ -352,7 +352,7 @@ def update_config(remove=(), **changes):
     for key in remove:
         data.pop(key, None)
     data.update(changes)
-    write_json(KEYBINDS_FILE, data)
+    write_json(KEYBINDS_FILE, data, indent=2)
 
 
 def load_setting(key):
@@ -575,7 +575,7 @@ def load_games(limit=None):
 
 def add_game(entry, keep):
     """Put a game at the top of the history and keep only the newest `keep`."""
-    games = [g for g in raw_games() if clean_game(g)]   # keep the saved form, drop junk
+    games = [g for g in raw_games() if isinstance(g, dict)]   # keep the saved form, drop junk
     update_history(games=[entry, *games][:keep])
 
 
@@ -1652,7 +1652,8 @@ class NetSession:
     def listen(self, port):
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if sys.platform != "win32":      # (there it would let two hosts share one port)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("", port))
             sock.listen(5)
             sock.setblocking(False)
@@ -3424,6 +3425,7 @@ def fuzzy(query, text):
 _STR_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 
 
+@lru_cache(maxsize=8192)         # every line is checked again after each key
 def line_problem(text):
     """(severity, message, column) for one line of Python, or None."""
     s = _STR_RE.sub(lambda m_: '"' * len(m_.group(0)), text.split("#")[0] if '"' not in text and "'" not in text else text)
@@ -6540,7 +6542,7 @@ class App:
 
         self.state = "menu"          # "menu", "settings" or "playing"
         self.menu_cursor = 0
-        self.settings_row = 0
+        self.settings_row = 0        # (shared with the 2 player controls page)
         self.settings_col = 0
         self.capturing = False       # waiting for a key to bind
 
@@ -6578,8 +6580,6 @@ class App:
         self.vs_input = [PlayerInput(), PlayerInput()]
         self.vs_cursor = 0
         self.vs_end_at = 0           # when the game or match ended (ticks), for the input lock
-        self.vk_row = 0              # 2 player controls page
-        self.vk_col = 0
         self.wide = False            # window is the two-board size
 
         # decoy (boss) screen
@@ -6733,7 +6733,7 @@ class App:
             self.submenu_key(key)
         else:
             {"menu": self.menu_key, "dev": self.dev_key, "overview": self.overview_key,
-             "history": self.history_key, "vskeys": self.vskeys_key, "net": self.net_key,
+             "history": self.history_key, "vskeys": self.settings_key, "net": self.net_key,
              "rules": self.rules_key, "vs": self.vs_key}.get(self.state, self.game_key)(key)
 
     def menu_activate(self, action):
@@ -7006,7 +7006,7 @@ class App:
                             "They're ready - resume when you are.", warn=False)
         if s.link is not None and s.link.closed:
             m.opponent_left()
-        on_pause_screen = (self.state == "settings" and self.settings_from_pause) or (
+        on_pause_screen = (self.state in ("settings", "vskeys") and self.settings_from_pause) or (
             self.state == "overview" and not self.overview["over"] and not self.overview["history"]
             and self.overview.get("vs"))
         if (self.state == "overview" and m.paused and not m.over
@@ -7295,42 +7295,57 @@ class App:
         elif key == pygame.K_ESCAPE and items[0][1] in ("resume", "resume_vs"):
             self.menu_activate(items[0][1])
 
+    def key_rows(self):
+        """How many key rows this controls page has (1 player or 2 player)."""
+        return len(VS_ACTIONS if self.state == "vskeys" else ACTIONS)
+
+    def key_slot(self, row, col):
+        """The (action, slot) behind a key box on this controls page."""
+        if self.state == "vskeys":
+            return f"p{col + 1}_{VS_ACTIONS[row][0]}", 0
+        return ACTIONS[row][0], col
+
+    def clear_slot(self, row, col):
+        action, slot = self.key_slot(row, col)
+        self.bindings.map[action][slot] = None
+        self.bindings.save()
+
     def settings_key(self, key):
-        n = len(ACTIONS)
+        """Keys on both controls pages."""
+        n, row, vs = self.key_rows(), self.settings_row, self.state == "vskeys"
         if self.capturing:
             self.capturing = False
             if key != pygame.K_ESCAPE:       # Esc cancels, anything else binds
-                self.assign(ACTIONS[self.settings_row][0],
-                            self.settings_col, key)
+                self.assign(*self.key_slot(row, self.settings_col), key)
             return
 
         if key == pygame.K_ESCAPE:
-            self.leave_settings()
-        elif key == pygame.K_UP:
-            self.settings_row = (self.settings_row - 1) % (n + 4)
-        elif key == pygame.K_DOWN:
-            self.settings_row = (self.settings_row + 1) % (n + 4)
-        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and self.settings_row < n:
-            self.settings_col ^= 1
-        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and self.settings_row == n:
-            step = 5 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1
-            self.change_history_size(-step if key == pygame.K_LEFT else step)
-        elif key in CONFIRM_KEYS:
-            if self.settings_row < n:
+            self.vskeys_back() if vs else self.leave_settings()
+        elif key in (pygame.K_UP, pygame.K_DOWN):
+            step = 1 if key == pygame.K_DOWN else -1
+            self.settings_row = (row + step) % (n + (2 if vs else 4))
+        elif row < n:
+            if key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.settings_col ^= 1
+            elif key in CONFIRM_KEYS:
                 self.capturing = True
-            elif self.settings_row > n:
-                self.settings_activate(self.settings_row)
-        elif key == pygame.K_DELETE and self.settings_row < n:
-            action = ACTIONS[self.settings_row][0]
-            self.bindings.map[action][self.settings_col] = None
-            self.bindings.save()
-        elif key == pygame.K_DELETE and self.settings_row == n:
-            self.change_history_size(DEFAULT_HISTORY_SIZE - self.history_size)
+            elif key == pygame.K_DELETE or (vs and key == pygame.K_BACKSPACE):
+                self.clear_slot(row, self.settings_col)
+        elif row == n and not vs:            # games remembered
+            if key in (pygame.K_LEFT, pygame.K_RIGHT):
+                step = 5 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1
+                self.change_history_size(-step if key == pygame.K_LEFT else step)
+            elif key == pygame.K_DELETE:
+                self.change_history_size(DEFAULT_HISTORY_SIZE - self.history_size)
+        elif key in CONFIRM_KEYS:
+            self.settings_activate(row)
 
     # -- mouse --------------------------------------------------------------
     def settings_activate(self, row):
-        """The Reset Keybinds / Back buttons (Enter key or click)."""
-        if row == len(ACTIONS) + 1:
+        """The buttons under the keys (Enter key or click)."""
+        if self.state == "vskeys":
+            self.vskeys_activate(row)
+        elif row == len(ACTIONS) + 1:
             self.bindings.reset()
             self.toast.show("Keybinds reset",
                             "Restored the default controls.", warn=False)
@@ -7340,23 +7355,21 @@ class App:
             self.leave_settings()
 
     def settings_hit(self, pos):
-        """What is under the mouse on the settings page: (kind, row, col)."""
-        n = len(ACTIONS)
+        """What is under the mouse on a controls page: (kind, row, col)."""
+        n, vs = self.key_rows(), self.state == "vskeys"
         for i in range(n):
             for col in (0, 1):
-                if settings_slot_rect(i, col).collidepoint(pos):
+                if (vk_slot_rect if vs else settings_slot_rect)(i, col).collidepoint(pos):
                     return ("slot", i, col)
-            y = ROW_TOP + i * ROW_H
-            if pygame.Rect(30, y, WIDTH - 60, ROW_H - 2).collidepoint(pos):
-                return ("row", i, None)
         stepper = history_stepper_rect()
-        if stepper.collidepoint(pos):
+        if not vs and stepper.collidepoint(pos):
             return ("stepper", n, -1 if pos[0] < stepper.centerx else 1)
-        if pygame.Rect(30, ROW_TOP + n * ROW_H, WIDTH - 60, ROW_H - 2).collidepoint(pos):
-            return ("row", n, None)
-        for j in (0, 1, 2):
-            if settings_button_rect(j).collidepoint(pos):
-                return ("button", n + 1 + j, None)
+        for i in range(n if vs else n + 1):
+            if pygame.Rect(30, ROW_TOP + i * ROW_H, WIDTH - 60, ROW_H - 2).collidepoint(pos):
+                return ("row", i, None)
+        for j in range(2 if vs else 3):
+            if (vk_button_rect if vs else settings_button_rect)(j).collidepoint(pos):
+                return ("button", (n if vs else n + 1) + j, None)
         return None
 
     def settings_click(self, pos, button):
@@ -7377,8 +7390,7 @@ class App:
             if button == 1:
                 self.capturing = True
             else:  # right-click clears the binding
-                self.bindings.map[ACTIONS[row][0]][col] = None
-                self.bindings.save()
+                self.clear_slot(row, col)
         elif kind == "stepper" and button == 1:
             self.change_history_size(col)  # col is -1 (left half) or +1 (right half)
         elif kind == "button" and button == 1:
@@ -7566,13 +7578,7 @@ class App:
                 self.history_sel = index
             elif history_back_rect().collidepoint(pos):
                 self.history_sel = len(self.history_games)
-        elif self.state == "vskeys" and not self.capturing:
-            target = self.vskeys_hit(pos)
-            if target:
-                self.vk_row = target[1]
-                if target[0] == "slot":
-                    self.vk_col = target[2]
-        elif self.state == "settings" and not self.capturing:
+        elif self.state in ("settings", "vskeys") and not self.capturing:
             target = self.settings_hit(pos)
             if target:
                 self.settings_row = target[1]
@@ -7604,7 +7610,7 @@ class App:
             else:
                 self.settings_click(pos, button)
         elif state == "vskeys":
-            self.vskeys_click(pos, button)
+            self.settings_click(pos, button)
         elif state == "rules":
             self.rules_click(pos)
         elif button != 1:
@@ -7854,7 +7860,7 @@ class App:
             if (nw, nh) == (lw, lh):
                 win.blit(self.screen, (ox, oy))
             else:
-                win.blit(pygame.transform.smoothscale(self.screen, (nw, nh)), (ox, oy))
+                pygame.transform.smoothscale(self.screen, (nw, nh), win.subsurface((ox, oy, nw, nh)))
         pygame.display.flip()
 
     def to_canvas(self, event):
@@ -8006,12 +8012,9 @@ class App:
     # -- 2 player controls page -------------------------------------------------
     def open_vskeys(self):
         self.state = "vskeys"
-        self.vk_row = 0
-        self.vk_col = 0
+        self.settings_row = 0
+        self.settings_col = 0
         self.capturing = False
-
-    def vk_action(self, row, col):
-        return f"p{col + 1}_{VS_ACTIONS[row][0]}"
 
     def vskeys_back(self):
         self.state = "settings"
@@ -8025,66 +8028,6 @@ class App:
                             "Restored the default 2 player controls.", warn=False)
         else:
             self.vskeys_back()
-
-    def vskeys_key(self, key):
-        n = len(VS_ACTIONS)
-        if self.capturing:
-            self.capturing = False
-            if key != pygame.K_ESCAPE:
-                self.assign(self.vk_action(self.vk_row, self.vk_col), 0, key)
-            return
-        if key == pygame.K_ESCAPE:
-            self.vskeys_back()
-        elif key == pygame.K_UP:
-            self.vk_row = (self.vk_row - 1) % (n + 2)
-        elif key == pygame.K_DOWN:
-            self.vk_row = (self.vk_row + 1) % (n + 2)
-        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and self.vk_row < n:
-            self.vk_col ^= 1
-        elif key in CONFIRM_KEYS:
-            if self.vk_row < n:
-                self.capturing = True
-            else:
-                self.vskeys_activate(self.vk_row)
-        elif key in (pygame.K_DELETE, pygame.K_BACKSPACE) and self.vk_row < n:
-            self.bindings.map[self.vk_action(self.vk_row, self.vk_col)][0] = None
-            self.bindings.save()
-
-    def vskeys_hit(self, pos):
-        """What is under the mouse on the 2 player controls page: (kind, row, col)."""
-        n = len(VS_ACTIONS)
-        for i in range(n):
-            for col in (0, 1):
-                if vk_slot_rect(i, col).collidepoint(pos):
-                    return ("slot", i, col)
-            if pygame.Rect(30, ROW_TOP + i * ROW_H, WIDTH - 60, ROW_H - 2).collidepoint(pos):
-                return ("row", i, None)
-        for j in (0, 1):
-            if vk_button_rect(j).collidepoint(pos):
-                return ("button", n + j, None)
-        return None
-
-    def vskeys_click(self, pos, button):
-        hit = self.vskeys_hit(pos)
-        if self.capturing:
-            was = (self.vk_row, self.vk_col)
-            self.capturing = False
-            if (not hit or hit[0] != "slot" or button != 1
-                    or (hit[1], hit[2]) == was):
-                return
-        if not hit:
-            return
-        kind, row, col = hit
-        self.vk_row = row
-        if kind == "slot":
-            self.vk_col = col
-            if button == 1:
-                self.capturing = True
-            else:
-                self.bindings.map[self.vk_action(row, col)][0] = None
-                self.bindings.save()
-        elif kind == "button" and button == 1:
-            self.vskeys_activate(row)
 
     KEY_HINT = "Enter or click: rebind    Delete or right-click: clear    Esc: back"
     CAPTURE_HINT = "Press the new key, or Esc / click to cancel"
@@ -8101,16 +8044,16 @@ class App:
 
         conflicts = self.bindings.conflicts("vs")
         for i, (_, name) in enumerate(VS_ACTIONS):
-            selected = i == self.vk_row
+            selected = i == self.settings_row
             self.draw_row(i, name, selected)
             for col in (0, 1):
-                self.draw_key_slot(vk_slot_rect(i, col), self.bindings.map[self.vk_action(i, col)][0],
-                                   conflicts, selected and col == self.vk_col)
+                self.draw_key_slot(vk_slot_rect(i, col), self.bindings.map[self.key_slot(i, col)[0]][0],
+                                   conflicts, selected and col == self.settings_col)
 
         self.draw_hint("Pause, Boss Key and Hackertype are shared - change them in Settings.",
                        ROW_TOP + n * ROW_H + 24)
         for j, label in enumerate(("Reset 2 Player Controls", "Back")):
-            self.draw_item(vk_button_rect(j), label, self.vk_row == n + j, f.normal, 8)
+            self.draw_item(vk_button_rect(j), label, self.settings_row == n + j, f.normal, 8)
         if conflicts:
             self.draw_hint("Red keys are shared by more than one 2 player action (allowed).",
                            540, (255, 150, 155))
