@@ -237,7 +237,7 @@ def rules_summary(rules):
 GARBAGE_COLOR = (112, 116, 130)
 VS_COLORS = ((90, 150, 230), (240, 130, 90))   # player 1 blue, player 2 orange
 VS_START_DELAY = 3.0     # seconds of 3-2-1 before a match starts
-VS_INPUT_LOCK = 1.0      # seconds a finished match ignores the keyboard (no accidental rematch)
+VS_INPUT_LOCK = 1.0      # seconds a finished game ignores the keyboard (no accidental restart)
 VS_SPEEDUP = 40.0        # gravity speeds up every this many seconds
 VS_SAMPLES = 60          # points per saved curve
 VS_RESULTS = {1: "p1 won", 2: "p2 won", 0: "draw"}
@@ -255,7 +255,7 @@ def small_int(value, lo=0, hi=math.inf):
 
 
 def count_or_zero(value):
-    return value if small_int(value) else 0
+    return value if small_int(value, 0, 10 ** 15) else 0
 
 
 def shape_cells(kind):
@@ -284,23 +284,50 @@ def fit_text(font, text, max_w):
     return text
 
 
+save_problems = []       # messages for the player, shown by App.update
+unreadable = set()       # files that wouldn't open: never written, they may hold good data
+
+
 def read_json(path):
-    """A JSON file as a dict ({} if missing, unreadable or not an object)."""
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
+    """A JSON file as a dict ({} if missing or unreadable). A damaged file is
+    kept as <name>.bad, so the next save can't overwrite it."""
+    for attempt in range(5):
+        try:
+            data = json.loads(path.read_text())
+            if isinstance(data, dict):
+                return data
+        except FileNotFoundError:
+            return {}
+        except OSError:                  # maybe a virus scanner has it open: try again
+            time.sleep(0.02)
+            continue
+        except ValueError:
+            pass
+        try:
+            path.replace(path.with_name(path.name + ".bad"))
+        except OSError:
+            break
+        save_problems.append(f"Damaged file kept as {path.name}.bad")
         return {}
-    return data if isinstance(data, dict) else {}
+    # shortcut: no saving to this file until a restart, reload it here if that ever annoys
+    unreadable.add(path)
+    save_problems.append(f"Can't open {path.name}. Not saving until you restart.")
+    return {}
 
 
 def write_json(path, data):
-    """Write through a temporary file so a crash can't leave half a file."""
+    """Write through a temporary file so a crash can't leave half a file.
+    Returns True when it was saved."""
+    if path in unreadable:
+        return False
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_text(json.dumps(data, indent=2))
         tmp.replace(path)
     except OSError:
-        pass
+        save_problems.append(f"Couldn't save {path.name}")
+        return False
+    return True
 
 
 def read_config():
@@ -402,8 +429,8 @@ def migrate_legacy_file(new_file, merge):
         old, new = read_json(old_file), read_json(new_file)
         if not old:                      # unreadable or empty: nothing to carry over
             return
-        write_json(new_file, merge(old, new, old_file.stat().st_mtime > new_file.stat().st_mtime))
-        old_file.unlink()
+        if write_json(new_file, merge(old, new, old_file.stat().st_mtime > new_file.stat().st_mtime)):
+            old_file.unlink()
     except OSError:
         pass
 
@@ -415,10 +442,10 @@ def merge_keybind_files(old, new, old_is_newer):
 
 def merge_history_files(old, new, old_is_newer):
     seen, games = set(), []
-    for game in list(new.get("games", [])) + list(old.get("games", [])):
+    for game in [g for d in (new, old) if isinstance(d.get("games"), list) for g in d["games"]]:
         if not isinstance(game, dict):
             continue
-        key = (game.get("when"), game.get("score"), game.get("pieces"))
+        key = repr((game.get("when"), game.get("score"), game.get("pieces")))
         if key not in seen:
             seen.add(key)
             games.append(game)
@@ -461,7 +488,7 @@ def clean_vs(entry):
     if entry.get("mode") not in ("pvp", "pve") or not isinstance(vs, dict):
         return None
     ai = vs.get("ai")
-    if entry["mode"] == "pve" and ai not in AI_LEVELS:
+    if entry["mode"] == "pve" and ai not in tuple(AI_LEVELS):
         return None
     players = vs.get("players")
     if not isinstance(players, list) or len(players) != 2:
@@ -489,7 +516,7 @@ def clean_vs(entry):
     return {"online": vs.get("online") is True and bool(names), "mode": entry["mode"],
             "names": [clean_net_name(n) for n in names] if names else None,
             "ai": ai if entry["mode"] == "pve" else None,
-            "ai_left": left if left in AI_LEVELS and entry["mode"] == "pve" else None,
+            "ai_left": left if left in tuple(AI_LEVELS) and entry["mode"] == "pve" else None,
             "winner": winner if winner in (0, 1, 2) else 0,
             "duration": float(vs["duration"]) if is_number(vs.get("duration")) else 1.0,
             "players": cleaned}
@@ -497,7 +524,7 @@ def clean_vs(entry):
 
 def is_number(value):
     return (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value) and value >= 0)
+            and 0 <= value <= 10 ** 15)
 
 
 def pack_events(events):
@@ -593,7 +620,7 @@ class Bindings:
         for action in self.map:
             slots = saved.get(action)
             if isinstance(slots, list) and len(slots) == 2:
-                self.map[action] = [k if isinstance(k, int) else None
+                self.map[action] = [k if small_int(k, 0, 2 ** 31 - 1) else None
                                     for k in slots]
         # no file yet, or it's unreadable: the defaults simply stay
 
@@ -1559,7 +1586,7 @@ class NetLink:
             line, _, self.inbuf = self.inbuf.partition(b"\n")
             try:
                 msg = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if not (isinstance(msg, dict) and isinstance(msg.get("t"), str)):
                 continue
@@ -1567,7 +1594,7 @@ class NetLink:
                 self.send({"t": "po", "ts": msg.get("ts")})
             elif msg["t"] == "po":                   # my probe came back: that is the ping
                 ts = msg.get("ts")
-                if isinstance(ts, (int, float)) and not isinstance(ts, bool):
+                if is_number(ts):
                     rtt = (time.monotonic() - ts) * 1000
                     if 0 <= rtt < 60000:
                         self.ping_ms = rtt if self.ping_ms is None else 0.7 * self.ping_ms + 0.3 * rtt
@@ -1909,15 +1936,15 @@ class NetMatch(VsMatch):
         if (not isinstance(rows, list) or len(rows) != ROWS
                 or not all(isinstance(r, str) and len(r) == COLS for r in rows)):
             return
-        if (not isinstance(piece, list) or len(piece) != 4 or piece[0] not in SHAPES
+        if (not isinstance(piece, list) or len(piece) != 4 or piece[0] not in PIECE_KINDS
                 or not small_int(piece[1], -4, COLS + 4) or not small_int(piece[2], -4, ROWS + 4)
                 or not isinstance(piece[3], list) or len(piece[3]) != 4
                 or not all(isinstance(c, list) and len(c) == 2 and small_int(c[0], 0, 3)
                            and small_int(c[1], 0, 3) for c in piece[3])):
             return
         if (not isinstance(queue, list) or len(queue) > 6
-                or any(k not in SHAPES for k in queue)
-                or (held and held not in SHAPES)
+                or any(k not in PIECE_KINDS for k in queue)
+                or (held and held not in PIECE_KINDS)
                 or not isinstance(nums, list) or len(nums) != 9
                 or not all(small_int(v, 0, 10 ** 9) for v in nums)):
             return
@@ -1944,6 +1971,8 @@ class NetMatch(VsMatch):
                 self.players[0].pending += n
         elif kind == "over":
             self.players[1].game_over = True
+            if self.over and self.players[0].game_over:
+                self.winner = 0          # both topped out before hearing from the other
             self.check_end()
         elif kind in ("stats", "pstats"):
             data = msg.get("d")
@@ -1959,7 +1988,7 @@ class NetMatch(VsMatch):
         elif kind == "ready":
             self.mark_ready(1)
         elif kind == "pause":
-            if self.over or self.before_start or self.resume_in > 0:
+            if self.over or self.waiting:    # (their countdown can end a moment before mine)
                 return
             if self.paused and self.pause_by == 0:
                 if self.session.role == "host":
@@ -3892,10 +3921,12 @@ class EditorTab:
         block = self.buf[l1:l2 + 1]
         del self.buf[l1:l2 + 1]
         self.buf[l1 + delta:l1 + delta] = block
-        self.caret = (self.caret[0] + delta, self.caret[1])
+        end = (len(self.buf) - 1, len(self.text(-1)))
+        # a highlight can end at the start of the line below the block: stay inside the file
+        shift = lambda p: min((p[0] + delta, p[1]), end)
+        self.caret = shift(self.caret)
         if self.sel:
-            (a, b) = self.sel
-            self.sel = ((a[0] + delta, a[1]), (b[0] + delta, b[1]))
+            self.sel = (shift(self.sel[0]), shift(self.sel[1]))
         self.ensure_visible()
 
     def duplicate_lines(self):
@@ -3948,21 +3979,19 @@ class EditorTab:
             return
         l1, l2 = self.line_span()
         self.begin_edit("edit")
+        moved = {}                       # line: how far its text shifted
         for i in range(l1, l2 + 1):
             t = self.text(i)
             if outdent:
-                cut = min(4, len(t) - len(t.lstrip(" ")))
-                self.set_text(i, t[cut:])
-                if i == self.caret[0]:
-                    self.caret = (i, max(0, self.caret[1] - cut))
+                moved[i] = -min(4, self.indent_of(i))
+                self.set_text(i, t[-moved[i]:])
             elif t.strip():
+                moved[i] = 4
                 self.set_text(i, "    " + t)
-                if i == self.caret[0]:
-                    self.caret = (i, self.caret[1] + 4)
+        shift = lambda p: (p[0], max(0, p[1] + moved.get(p[0], 0)))
+        self.caret = shift(self.caret)
         if self.sel:
-            a, b = self.sel
-            d = -4 if outdent else 4
-            self.sel = ((a[0], max(0, a[1] + d)), (b[0], max(0, b[1] + d)))
+            self.sel = (shift(self.sel[0]), shift(self.sel[1]))
 
     def select_next_occurrence(self):
         """Ctrl+D: select the word under the cursor, then jump to its next occurrence."""
@@ -4143,7 +4172,7 @@ class EditorTab:
         row = (y - lay["y0"]) // lay["lh"]
         rows_map = lay.get("rows_map") or []
         if rows_map:
-            return rows_map[row] if 0 <= row < len(rows_map) else None
+            return rows_map[row] if row < len(rows_map) and rows_map[row] < len(self.buf) else None
         i = lay["top"] + row
         return i if lay["top"] <= i < len(self.buf) else None
 
@@ -4667,6 +4696,8 @@ class FakeEditor:
             t = tb.text(line)
             tb.set_text(line, t[:col] + f["r"] + t[col + n:])
         f["key"] = None
+        line, col = tb.caret                 # the text under the old highlight changed
+        tb.sel, tb.caret = None, (line, min(col, len(tb.text(line))))
         if not everything:
             self.find_goto()
         else:
@@ -6550,7 +6581,7 @@ class App:
         self.vs = None               # the running VsMatch
         self.vs_input = [PlayerInput(), PlayerInput()]
         self.vs_cursor = 0
-        self.vs_end_at = 0           # when the match ended (ticks), for the input lock
+        self.vs_end_at = 0           # when the game or match ended (ticks), for the input lock
         self.vk_row = 0              # 2 player controls page
         self.vk_col = 0
         self.wide = False            # window is the two-board size
@@ -6601,7 +6632,8 @@ class App:
 
     def begin_game(self, new):
         if new:
-            self.game.log_game("quit")  # an unfinished game still goes in the history
+            self.game.record_score()    # an unfinished game still counts
+            self.game.log_game("quit")
             self.game.reset()
             self.game.test = self.solo_level is not None
             self.solo_ai = AIController(self.solo_level) if self.solo_level else None
@@ -6742,7 +6774,7 @@ class App:
         c, row = self.net_cfg, self.net_row
         if row == 0 and ch.isprintable() and len(c["name"]) < NET_MAX_NAME:
             c["name"] += ch
-        elif row == 1 and ch.isdigit() and len(str(c["port"])) < 5:
+        elif row == 1 and ch.isdecimal() and len(str(c["port"])) < 5:
             c["port"] = int(str(c["port"]) + ch) if c["port"] else int(ch)
         elif row == 2 and (ch.isalnum() or ch in ".:-") and len(c["ip"]) < 45:
             c["ip"] += ch
@@ -7483,6 +7515,9 @@ class App:
             if key in (pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_SPACE, *ENTER_KEYS):
                 self.overview_activate("back")
             return
+        if (over and key != pygame.K_ESCAPE
+                and pygame.time.get_ticks() < self.vs_end_at + VS_INPUT_LOCK * 1000):
+            return              # the player is still mashing keys
         watching = self.overview.get("vs") == "watch"
         if not over and not watching and "pause" in self.bindings.actions_for_key(key):
             self.overview_activate("resume")  # the pause key toggles pause
@@ -7495,7 +7530,7 @@ class App:
             self.overview_cursor = (self.overview_cursor + 1) % len(buttons)
         elif key in CONFIRM_KEYS:
             self.overview_activate(buttons[self.overview_cursor][1])
-        elif key == pygame.K_r and not watching:
+        elif key == pygame.K_r and any(b[1] in ("restart", "rematch") for b in buttons):
             self.overview_activate("restart")
 
     def overlay_activate(self, action):
@@ -7654,6 +7689,8 @@ class App:
         if key == pygame.K_ESCAPE:
             self.go_menu()
             return
+        if game.game_over and not self.over_shown:
+            return              # it ended this very frame: the overview opens next
         buttons = overlay_buttons(game)
         if buttons and "pause" not in self.bindings.actions_for_key(key):
             if menu_step(key):
@@ -7932,7 +7969,7 @@ class App:
             if m.before_start or m.resume_in > 0:
                 continue
             if m.solo_keys:              # one person: their single player keys
-                if action not in KEY_MOVES:
+                if action not in KEY_MOVES or not m.humans:    # (a CPU may hold your board)
                     continue
                 game, name = m.players[m.humans[0]], action
             elif action.startswith(("p1_", "p2_")):
@@ -7945,7 +7982,8 @@ class App:
             if name in KEY_MOVES:
                 KEY_MOVES[name](game)
             if m.check_end():
-                self.on_vs_over()
+                if not m.net:            # (online waits for the opponent's final numbers)
+                    self.on_vs_over()
                 return
 
     def update_vs(self, dt, keys=True):
@@ -8094,6 +8132,9 @@ class App:
 
     def update(self, dt):
         self.net_pump(dt)       # online messages keep flowing on every screen
+        if save_problems and not self.hidden:
+            self.toast.show("Problem with a save file", save_problems[-1])
+            save_problems.clear()
         if self.hidden:
             self.boss.tick(dt * 1000)  # cursor blink
             down = pygame.key.get_pressed()    # held Backspace / Delete keep deleting
@@ -8127,6 +8168,7 @@ class App:
         if game.game_over:
             if not self.over_shown:
                 self.over_shown = True
+                self.vs_end_at = pygame.time.get_ticks()
                 self.open_overview()
         elif game.paused:
             self.open_overview()

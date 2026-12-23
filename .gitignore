@@ -1,4 +1,5 @@
 .tetris_keybinds.json
 .tetris_history.json
+.tetris_*.bad
 __pycache__/
 *.pyc
