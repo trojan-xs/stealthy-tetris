@@ -205,7 +205,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.4.3"        # shown in the corner of every screen
+VERSION = "1.5.0"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -749,6 +749,10 @@ class Game:
             self.events.append((self.time, points, kind))
 
     test = False        # a CPU test game: never touches the high score or history
+
+    @property
+    def best(self):
+        return self.high_score if self.test else max(self.high_score, self.score)
 
     def record_score(self):
         """Save the score if it beats the best. Returns True on a new record."""
@@ -2218,7 +2222,7 @@ def draw_game(screen, game, fonts, cursor=0):
     sy = 50 + NEXT_COUNT * 100 + 20
     for label, value in (("SCORE", game.score), ("LINES", game.lines),
                          ("LEVEL", game.level + 1),
-                         ("BEST", max(game.high_score, game.score))):
+                         ("BEST", game.best)):
         draw_panel_label(screen, fonts.small, label, rx, sy)
         screen.blit(fonts.normal.render(str(value), True, TEXT), (rx, sy + 18))
         sy += 56
@@ -2301,7 +2305,7 @@ def build_overview(game):
     return overview_from(live_data(game), over=game.game_over,
                          title="Game Over" if game.game_over else "Paused",
                          new_record=game.game_over and game.new_record,
-                         best=max(game.high_score, game.score))
+                         best=game.best)
 
 
 def build_history_overview(entry, best):
@@ -3428,7 +3432,7 @@ _STR_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 @lru_cache(maxsize=8192)         # every line is checked again after each key
 def line_problem(text):
     """(severity, message, column) for one line of Python, or None."""
-    s = _STR_RE.sub(lambda m_: '"' * len(m_.group(0)), text.split("#")[0] if '"' not in text and "'" not in text else text)
+    s = _STR_RE.sub(lambda m_: " " * len(m_.group(0)), text.split("#")[0] if '"' not in text and "'" not in text else text)
     if s.count('"') % 2 and '"""' not in text:
         return ("error", "String literal is unterminated", text.find('"'))
     opens = sum(s.count(c) for c in "([{")
@@ -4490,8 +4494,8 @@ class FakeEditor:
 
     def hold_delete(self, dt, backspace_down, delete_down, word=False):
         """Held Backspace / Delete repeat (typing never does)."""
-        for name, down, action in (("bs", backspace_down, self.backspace),
-                                   ("del", delete_down, self.delete)):
+        for name, down, key in (("bs", backspace_down, pygame.K_BACKSPACE),
+                                ("del", delete_down, pygame.K_DELETE)):
             if not down:
                 self.hold.pop(name, None)
                 continue
@@ -4503,7 +4507,7 @@ class FakeEditor:
                     int((before - self.REPEAT_DELAY) / self.REPEAT_EVERY)
                     if before >= self.REPEAT_DELAY else -1)
                 for _ in range(max(0, n)):
-                    action(word)
+                    self.key(key, "", pygame.KMOD_CTRL if word else 0)   # wherever I'm typing
 
     # -- files and tabs ----------------------------------------------------------
     def open_file(self, name, folder, line=None):
@@ -4570,7 +4574,7 @@ class FakeEditor:
 
     def run_command(self, name):
         tb = self.tab
-        self.menu = self.sub = None
+        self.menu = self.sub = tb.popup = None
         if name is None:
             return
         kind, _, arg = name.partition(":")
@@ -5065,6 +5069,7 @@ class FakeEditor:
         self.menu = self.sub = None
         # shortcuts that work everywhere
         if ctrl:
+            tb.popup = None
             if shift:
                 table = {K.K_p: "palette", K.K_f: "v_search", K.K_g: "v_git", K.K_e: "v_explorer",
                          K.K_x: "v_ext", K.K_d: "v_run", K.K_m: "problems", K.K_k: "delline",
@@ -6491,9 +6496,9 @@ def history_stepper_rect():
 HISTORY_ROWS = 14        # table rows that fit on the history page
 HISTORY_ROW_H = 26
 HISTORY_TOP = 134
-HISTORY_COLUMNS = (("When", 36, "left"), ("Score", 240, "right"),
-                   ("Lines", 315, "right"), ("Lvl", 375, "right"),
-                   ("Time", 455, "right"), ("End", 490, "left"))
+HISTORY_COLUMNS = (("When", 36, "left"), ("Score", 264, "right"),
+                   ("Lines", 322, "right"), ("Lvl", 370, "right"),
+                   ("Time", 434, "right"), ("End", 462, "left"))
 
 
 def history_back_rect():
@@ -6942,8 +6947,13 @@ class App:
         self.state = "net"
 
     def net_close(self):
-        if isinstance(self.vs, NetMatch) and self.vs.over and not self.vs.logged:
-            self.on_vs_over()          # left before the opponent's final numbers came
+        if isinstance(self.vs, NetMatch):
+            if self.net.closed:
+                self.vs.opponent_left()
+            elif not self.vs.waiting:
+                self.vs.forfeit()      # leaving partway is a loss (before the start it's nothing)
+            if self.vs.over and not self.vs.logged:
+                self.on_vs_over()      # without waiting for the opponent's final numbers
         if self.net is not None:
             self.net.close()
         self.net = None
@@ -7011,8 +7021,9 @@ class App:
             and self.overview.get("vs"))
         if (self.state == "overview" and m.paused and not m.over
                 and self.overview.get("vs") in ("net", "watch")
-                and self.overview["vs"] != ("net" if m.pause_by == 0 else "watch")):
-            self.open_vs_overview(paused=True)       # the pause changed hands
+                and (self.overview["vs"] != ("net" if m.pause_by == 0 else "watch")
+                     or any(msg["t"] == "pstats" for msg in msgs))):
+            self.open_vs_overview(paused=True)       # the pause changed hands, or their numbers came
         elif on_pause_screen and (m.over or not m.paused):
             # the match moved on without me (ended, auto-resumed, or the opponent's
             # pause won): back to the board
@@ -7431,7 +7442,7 @@ class App:
     def open_game_detail(self, index):
         if 0 <= index < len(self.history_games):
             self.history_sel = index
-            best = max(self.game.high_score, self.game.score)
+            best = self.game.best
             entry = self.history_games[index]
             if entry["mode"] in ("pvp", "pve"):
                 self.overview = build_vs_overview(entry, history=True)
@@ -7795,7 +7806,7 @@ class App:
             self.draw_item(submenu_rect(i), label, i == self.sub_cursor)
         action = items[self.sub_cursor][1]
         if self.state == "mode4" and action in AI_LEVELS:     # what the highlighted level is like
-            self.draw_hint(AI_LEVELS[action]["blurb"], 470)
+            self.draw_hint(AI_LEVELS[action]["blurb"], 498)
         self.draw_hint("Up/Down or mouse to select, Enter or click to confirm, Esc: back", HEIGHT - 70)
 
     # -- 2 player match -------------------------------------------------------
@@ -7878,7 +7889,7 @@ class App:
         self.vs_cursor = 0
         if not m.logged:
             m.logged = True
-            if not m.test:                 # test-menu matches stay out of the history
+            if not (m.test or m.waiting):  # test matches and ones that never began aren't saved
                 add_game(vs_entry(m), self.history_size)
 
     def vs_activate(self, action):
@@ -8073,7 +8084,7 @@ class App:
             down = pygame.key.get_pressed()    # held Backspace / Delete keep deleting
             self.boss.hold_delete(dt, down[pygame.K_BACKSPACE], down[pygame.K_DELETE],
                                   bool(pygame.key.get_mods() & pygame.KMOD_CTRL))
-            if isinstance(self.vs, NetMatch) and self.state == "vs":
+            if isinstance(self.vs, NetMatch) and self.state in ("vs", "dev"):
                 self.update_vs(dt, keys=False)   # an online match can't be paused
             return
         self.toast.update(dt)
@@ -8158,7 +8169,7 @@ class App:
             s.blit(surf, (x, 90))
             x += surf.get_width() + gap
 
-        best = max(self.game.high_score, self.game.score)
+        best = self.game.best
         if best > 0:
             blit_centered(s, f.normal, f"High Score: {best}", WARN, WIDTH // 2, 190)
         for i, (label, _) in enumerate(self.menu_items()):
@@ -8168,7 +8179,7 @@ class App:
     def draw_history(self):
         s, f = self.screen, self.fonts
         games = self.history_games
-        best = max(self.game.high_score, self.game.score)
+        best = self.game.best
 
         self.draw_page("History")
         self.draw_hint(f"Last {len(games)} of up to {self.history_size} games      "
@@ -8199,7 +8210,7 @@ class App:
                     tag = f"PvE {AI_LEVELS[game['vs']['ai']]['label']}: {who}"
                 elif game["vs"].get("names"):
                     who = {"p1 won": "won", "p2 won": "lost"}.get(game["result"], "draw")
-                    tag = fit_text(self.fonts.small, f"vs {game['vs']['names'][1]}: {who}", 150)
+                    tag = f"vs {fit_text(f.small, game['vs']['names'][1], 84)}: {who}"
                 else:
                     who = {"p1 won": "P1 won", "p2 won": "P2 won"}.get(game["result"], "Draw")
                     tag = f"PvP: {who}"
