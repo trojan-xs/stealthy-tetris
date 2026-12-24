@@ -206,7 +206,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.6.2"        # shown in the corner of every screen
+VERSION = "1.6.3"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -763,17 +763,13 @@ class Game:
         return self.high_score if self.test else max(self.high_score, self.score)
 
     def record_score(self):
-        """Save the score if it beats the best. Returns True on a new record."""
-        if self.test:
-            return False
-        if self.score > self.high_score:
+        """Save the score if it beats the best."""
+        if self.score > self.high_score and not self.test:
             saved = load_high_score()        # another window may have set a better one
             self.high_score = max(self.score, saved)
             if self.score > saved:
                 update_history(high_score=self.score)
                 self.new_record = True       # shown when the game ends
-                return True
-        return False
 
     def end_game(self):
         self.game_over = True
@@ -1005,7 +1001,7 @@ class VsGame(Game):
         pass
 
     def record_score(self):
-        return False
+        pass
 
     def gravity_interval(self):
         # speed rises with time, not lines, so both players always fall at the
@@ -3455,21 +3451,47 @@ def fuzzy(query, text):
 _STR_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 
 
+def bare_code(text):
+    """A line with its strings blanked out and its comment cut off."""
+    return _STR_RE.sub(lambda m_: " " * len(m_.group(0)), text).split("#")[0]
+
+
 @lru_cache(maxsize=8192)         # every line is checked again after each key
+def line_brackets(text):
+    """[(column, bracket, whether it ends the line)]"""
+    s = bare_code(text)
+    return [(m_.start(), m_.group(0), not s[m_.end():].strip()) for m_ in re.finditer(r"[()\[\]{}]", s)]
+
+
+def bracket_problems(lines):
+    """{line: problem} for brackets without a partner anywhere in the file."""
+    found, stack = {}, []
+    for i, text in enumerate(lines):
+        for col, ch, last in line_brackets(text):
+            if ch in "([{":
+                stack.append((i, col, ch, last))
+                continue
+            partner = {")": "(", "]": "[", "}": "{"}[ch]
+            if not any(b[2] == partner for b in stack):
+                found.setdefault(i, ("error", "Expected expression", col))
+                continue
+            while True:                          # the ones opened after it were never closed
+                line, at, opened, _ = stack.pop()
+                if opened == partner:
+                    break
+                found.setdefault(line, ("error", f'"{opened}" was not closed', at))
+    for line, at, opened, last in stack:
+        if not last:                             # (a block still being written isn't a mistake)
+            found.setdefault(line, ("error", f'"{opened}" was not closed', at))
+    return found
+
+
+@lru_cache(maxsize=8192)
 def line_problem(text):
     """(severity, message, column) for one line of Python, or None."""
-    s = _STR_RE.sub(lambda m_: " " * len(m_.group(0)), text).split("#")[0]     # strings, then the comment
+    s = bare_code(text)
     if s.count('"') % 2 and '"""' not in text:
         return ("error", "String literal is unterminated", text.find('"'))
-    opens = sum(s.count(c) for c in "([{")
-    closes = sum(s.count(c) for c in ")]}")
-    # (a bracket ending or starting a line usually has its partner on another line)
-    if opens > closes and s.rstrip()[-1] not in "([{":
-        i = max(s.rfind(c) for c in "([{")
-        return ("error", f'"{s[i]}" was not closed', i)
-    if closes > opens and s.lstrip()[0] not in ")]}":
-        i = min(j for j in (s.find(c) for c in ")]}") if j >= 0)
-        return ("error", "Expected expression", i)
     if len(text) > 79:
         return ("warning", f"Line too long ({len(text)} > 79 characters)  flake8(E501)", 79)
     if text != text.rstrip() and text.strip():
@@ -3692,10 +3714,11 @@ class EditorTab:
             return self._prob[1]
         out = []
         if self.kind == "py":
+            brackets = bracket_problems([entry[0] for entry in self.buf[:3000]])
             for i in range(min(len(self.buf) - 1, 3000)):
                 if i == self.caret[0]:
                     continue
-                p = line_problem(self.text(i))
+                p = brackets.get(i) or line_problem(self.text(i))
                 if p:
                     out.append((i, p[0], p[1], p[2]))
         self._prob = (key, out)
@@ -4598,12 +4621,17 @@ class FakeEditor:
         "format": lambda e, tb: e.notify("Formatted with Black (1 file changed)."),
         "interp": lambda e, tb: e.notify("Selected interpreter: Python 3.12.1 64-bit ('.venv': venv)"),
     }
+    FILE_EDITS = frozenset(("undo", "redo", "cut", "paste", "comment", "moveup", "movedown", "dup", "delline"))
     PALETTES = {"palette": ">", "gotofile": "", "gotoline": ":"}       # the text each one opens with
 
-    def run_command(self, name):
+    def run_command(self, name, in_file=False):
         tb = self.tab
         self.menu = self.sub = tb.popup = None
         if name is None:
+            return
+        if name in self.FILE_EDITS and not in_file and self.text_box():
+            if name == "paste":              # while a text box is in use, the file stays as it is
+                self.edit_box(add=self.clip.split("\n")[0])
             return
         kind, _, arg = name.partition(":")
         if kind == "note":
@@ -4743,7 +4771,7 @@ class FakeEditor:
             self.notify(f"Replaced {len(todo)} occurrence{'s' if len(todo) != 1 else ''}.")
 
     def find_key(self, key, uni, mods):
-        """Typing into the find / replace boxes. Returns True when the key was used."""
+        """Typing into the find / replace boxes."""
         K = pygame
         f = self.find
         field = f["field"]
@@ -4768,9 +4796,6 @@ class FakeEditor:
             f[field] += uni
             if field == "q":
                 self.find_update(jump=True)
-        else:
-            return False
-        return True
 
     # -- command palette -----------------------------------------------------------
     def pal_items(self):
@@ -5088,6 +5113,17 @@ class FakeEditor:
             return self.__dict__, "term_input"
         return None
 
+    def edit_box(self, add=None):
+        """Paste into the text box being typed into, or delete its last word."""
+        holder, name = self.text_box()
+        if add is None:
+            holder[name] = re.sub(r"(\w+|[^\w\s]+)?\s*$", "", holder[name], count=1)
+        else:
+            holder[name] += add
+        if self.find:
+            self.find_update(jump=True)
+        self.plan_pos = min(self.plan_pos, len(self.term_input))
+
     def key(self, key, uni, mods):
         """One key press while the editor is up (the App handles the exit keys)."""
         K = pygame
@@ -5108,16 +5144,12 @@ class FakeEditor:
         # shortcuts that work everywhere
         if ctrl:
             tb.popup = None
-            box = self.text_box()
-            if box and not shift and key in (K.K_BACKSPACE, K.K_DELETE, K.K_v, K.K_x):
-                holder, name = box           # these edit the box, never the file behind it
-                if key == K.K_BACKSPACE:
-                    holder[name] = re.sub(r"(\w+|[^\w\s]+)?\s*$", "", holder[name], count=1)
-                elif key == K.K_v:
-                    holder[name] += self.clip.split("\n")[0]
-                if self.find:
-                    self.find_update(jump=True)
-                self.plan_pos = min(self.plan_pos, len(self.term_input))
+            if self.text_box() and (key in (K.K_BACKSPACE, K.K_DELETE, K.K_RETURN, K.K_KP_ENTER) or
+                                    key in (K.K_LEFTBRACKET, K.K_RIGHTBRACKET) and not shift):
+                if key == K.K_BACKSPACE:     # (these never reach the file behind the box)
+                    self.edit_box()
+                elif key in (K.K_RETURN, K.K_KP_ENTER) and self.side_focus == "commit" and not self.find:
+                    self.do_commit()
                 return
             if shift:
                 table = {K.K_p: "palette", K.K_f: "v_search", K.K_g: "v_git", K.K_e: "v_explorer",
@@ -5159,8 +5191,6 @@ class FakeEditor:
                     tb.scroll_by(-1 if key == K.K_UP else 1)
                 else:
                     tb.move(key, shift, True)
-            elif key == K.K_RETURN and self.side_focus == "commit":
-                self.do_commit()
             elif key == K.K_RETURN:
                 tb.insert_line()
             elif key == K.K_LEFTBRACKET:
@@ -5177,7 +5207,8 @@ class FakeEditor:
         if key == K.K_F3 and self.find:
             self.find_step(-1 if shift else 1)
             return
-        if self.find and self.find_key(key, uni, mods):
+        if self.text_box():
+            (self.find_key if self.find else self.side_key if self.side_focus else self.term_key)(key, uni, mods)
             return
         if alt and not shift and key in (K.K_UP, K.K_DOWN):
             tb.move_lines(-1 if key == K.K_UP else 1)
@@ -5187,11 +5218,6 @@ class FakeEditor:
             return
         if alt and shift and key == K.K_f:
             self.run_command("format")
-            return
-        if self.side_focus and self.side_key(key, uni, mods):
-            return
-        if self.term_focus and self.panel_height(self._h) and self.panel_tab == "TERMINAL":
-            self.term_key(key, uni, mods)
             return
         if key == K.K_ESCAPE:
             tb.popup = None
@@ -5242,7 +5268,7 @@ class FakeEditor:
                 tb.update_popup(force=True)
 
     def side_key(self, key, uni, mods):
-        """Typing into the Search box or the commit-message box. True when used."""
+        """Typing into the Search box or the commit-message box."""
         K = pygame
         attr = "search_q" if self.side_focus == "search" else "commit_msg"
         if key == K.K_ESCAPE:
@@ -5254,9 +5280,6 @@ class FakeEditor:
                 self.do_commit()
         elif uni and uni.isprintable() and not mods & K.KMOD_CTRL:
             setattr(self, attr, getattr(self, attr) + uni)
-        else:
-            return False
-        return True
 
     def do_commit(self):
         msg = self.commit_msg.strip()
@@ -5368,7 +5391,7 @@ class FakeEditor:
         elif name == "closeright":
             del self.tabs[self.active + 1:]
         else:
-            self.run_command(name)
+            self.run_command(name, in_file=True)      # (a right-click in the file)
 
     def open_ctx(self, pos, items):
         self.ctx = {"x": pos[0], "y": pos[1], "items": items}
