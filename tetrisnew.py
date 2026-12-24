@@ -1,7 +1,7 @@
 """Tetris in pygame: solo, local 2 player, a computer opponent, LAN play, and a boss
 key that shows a fake VS Code editor. README.md is the manual; run with:
 
-    pip install pygame
+    pip install pygame-ce
     python tetrisnew.py
 
 Mouse extras the README doesn't list:
@@ -206,7 +206,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.6.0"        # shown in the corner of every screen
+VERSION = "1.6.1"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 
@@ -771,12 +771,13 @@ class Game:
             self.high_score = max(self.score, saved)
             if self.score > saved:
                 update_history(high_score=self.score)
+                self.new_record = True       # shown when the game ends
                 return True
         return False
 
     def end_game(self):
         self.game_over = True
-        self.new_record = self.record_score()
+        self.record_score()
         self.log_game("topped out")
 
     def log_game(self, result):
@@ -1586,7 +1587,7 @@ class NetLink:
         if self.closed:
             return msgs
         self.flush()
-        while not self.closed:
+        for _ in range(4):               # (the rest waits for the next frame)
             try:
                 data = self.sock.recv(65536)
             except (BlockingIOError, InterruptedError):
@@ -1601,8 +1602,8 @@ class NetLink:
             self.last_rx = time.monotonic()
             if len(self.inbuf) > NET_MAX_BUFFER and b"\n" not in self.inbuf:
                 self.close("bad data")
-        while b"\n" in self.inbuf:
-            line, _, self.inbuf = self.inbuf.partition(b"\n")
+        *lines, self.inbuf = self.inbuf.split(b"\n")
+        for line in lines:
             try:
                 msg = json.loads(line)
             except (ValueError, RecursionError):
@@ -2127,6 +2128,15 @@ class Drifters:
 
 
 # --- Drawing ----------------------------------------------------------------
+def set_window_icon(hidden):
+    """The taskbar icon: a purple block, or an editor-like blue one behind the boss key."""
+    icon = pygame.Surface((32, 32), pygame.SRCALPHA)
+    pygame.draw.rect(icon, (0, 122, 204) if hidden else COLORS["T"], (2, 2, 28, 28), border_radius=6)
+    if hidden:
+        pygame.draw.polygon(icon, (255, 255, 255), [(9, 16), (16, 9), (23, 16), (16, 23)], 3)
+    pygame.display.set_icon(icon)
+
+
 @lru_cache(maxsize=256)
 def block_sprite(color, size):
     surf = pygame.Surface((size - 2, size - 2), pygame.SRCALPHA)
@@ -2927,7 +2937,7 @@ def build_vs_overview(entry, history=False, paused=False):
     elif not winner:
         note = "Draw"
     elif online:
-        note = f"You won" if winner == 1 else f"{names[1]} won"
+        note = "You won" if winner == 1 else f"{names[1]} won"
     elif vs.get("names"):
         note = f"{names[winner - 1]} won"
     elif left:
@@ -3448,15 +3458,16 @@ _STR_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 @lru_cache(maxsize=8192)         # every line is checked again after each key
 def line_problem(text):
     """(severity, message, column) for one line of Python, or None."""
-    s = _STR_RE.sub(lambda m_: " " * len(m_.group(0)), text.split("#")[0] if '"' not in text and "'" not in text else text)
+    s = _STR_RE.sub(lambda m_: " " * len(m_.group(0)), text).split("#")[0]     # strings, then the comment
     if s.count('"') % 2 and '"""' not in text:
         return ("error", "String literal is unterminated", text.find('"'))
     opens = sum(s.count(c) for c in "([{")
     closes = sum(s.count(c) for c in ")]}")
-    if opens > closes:
+    # (a bracket ending or starting a line usually has its partner on another line)
+    if opens > closes and s.rstrip()[-1] not in "([{":
         i = max(s.rfind(c) for c in "([{")
         return ("error", f'"{s[i]}" was not closed', i)
-    if closes > opens:
+    if closes > opens and s.lstrip()[0] not in ")]}":
         i = min(j for j in (s.find(c) for c in ")]}") if j >= 0)
         return ("error", "Expected expression", i)
     if len(text) > 79:
@@ -3469,7 +3480,7 @@ def line_problem(text):
 def plain_lines(kind, rng, count):
     """Generated non-code files: a requirements list, a README or an ignore file."""
     if kind == "txt":
-        pkgs = ["requests", "numpy", "pygame", "pytest", "flask", "pandas", "click", "rich",
+        pkgs = ["requests", "numpy", "sqlalchemy", "pytest", "flask", "pandas", "click", "rich",
                 "pydantic", "httpx", "black", "mypy"]
         rng.shuffle(pkgs)
         return [f"{p}=={rng.randint(1, 3)}.{rng.randint(0, 20)}.{rng.randint(0, 9)}"
@@ -4334,6 +4345,7 @@ class FakeEditor:
              ("models.py", "file", "src"),
              ("tests", "dir", None), ("test_main.py", "file", "tests"),
              ("README.md", "file", ""), ("requirements.txt", "file", ""), (".gitignore", "file", ""))
+    FOLDERS = {name: folder for name, _, folder in FILES}
     GIT_START = {"main.py": "M", "utils.py": "M", "config.py": "U", "test_main.py": "U"}
     MENUS = (("File", (("New File", "Ctrl+N", "new"), ("New Window", "Ctrl+Shift+N", "note:New window"),
                        ("Open File...", "Ctrl+O", "gotofile"),
@@ -4341,7 +4353,7 @@ class FakeEditor:
                                                   ("utils.py", "", "open:utils.py"),
                                                   ("README.md", "", "open:README.md"))),
                        ("Save", "Ctrl+S", "save"), ("Save All", "Ctrl+K S", "saveall"),
-                       ("Close Editor", "Ctrl+W", "close"), ("Exit", "", "note:Use the boss key to leave"))),
+                       ("Close Editor", "Ctrl+W", "close"), ("Exit", "", "note:Close the running terminal task first"))),
              ("Edit", (("Undo", "Ctrl+Z", "undo"), ("Redo", "Ctrl+Y", "redo"),
                        ("Cut", "Ctrl+X", "cut"), ("Copy", "Ctrl+C", "copy"),
                        ("Paste", "Ctrl+V", "paste"), ("Find", "Ctrl+F", "find"),
@@ -4540,7 +4552,7 @@ class FakeEditor:
         self.term_focus = False
 
     def open_diff(self, name):
-        src = self.file_tab(name, "")
+        src = self.file_tab(name, self.FOLDERS[name])
         title = f"{name} (Working Tree)"
         for i, tb in enumerate(self.tabs):
             if tb.name == title:
@@ -4597,7 +4609,7 @@ class FakeEditor:
         if kind == "note":
             self.notify(arg)
         elif kind == "open":
-            self.open_file(arg, next((f for n, k, f in self.FILES if n == arg), ""))
+            self.open_file(arg, self.FOLDERS.get(arg, ""))
         elif kind == "ext":
             self.exts.add(arg)
             self.notify(f"Extension '{arg}' was successfully installed.")
@@ -4967,8 +4979,8 @@ class FakeEditor:
                 else:
                     self.emit(self.commit(msg))
             elif sub == "log":
-                self.emit(["a3f9c21 Fix lock delay edge case", "91be07d Add match rules page",
-                           "5c2d4aa Refactor garbage handling", "0f7e1b3 Add PvE difficulty levels",
+                self.emit(["a3f9c21 Fix timeout edge case", "91be07d Add export settings page",
+                           "5c2d4aa Refactor error handling", "0f7e1b3 Add log levels",
                            "d84a6e2 Initial commit"])
             elif sub == "branch":
                 self.emit(["* main", "  dev", "  feature/lan"])
@@ -4996,7 +5008,7 @@ class FakeEditor:
             self.emit(self.pytest_output(), stream=True)
         elif c == "pip":
             if args[:1] == ["list"]:
-                self.emit(["Package    Version", "---------- -------", "pip        24.0", "pygame     2.6.1",
+                self.emit(["Package    Version", "---------- -------", "pip        24.0", "pydantic   2.9.2",
                            "pytest     8.3.2", "requests   2.32.3", "setuptools 69.0.3"])
             elif args[:1] == ["install"] and len(args) > 1:
                 self.emit([f"Collecting {args[1]}", f"  Downloading {args[1]}-1.4.2-py3-none-any.whl (84 kB)",
@@ -5066,6 +5078,16 @@ class FakeEditor:
                 self.plan_i, self.plan_pos = (self.plan_i + 1) % len(self.plan), 0
 
     # -- keyboard ---------------------------------------------------------------
+    def text_box(self):
+        """(holder, name) of the text box being typed into, or None for the file."""
+        if self.find:
+            return self.find, self.find["field"]
+        if self.side_focus:
+            return self.__dict__, "search_q" if self.side_focus == "search" else "commit_msg"
+        if self.term_focus and self.panel_height(self._h) and self.panel_tab == "TERMINAL":
+            return self.__dict__, "term_input"
+        return None
+
     def key(self, key, uni, mods):
         """One key press while the editor is up (the App handles the exit keys)."""
         K = pygame
@@ -5086,6 +5108,17 @@ class FakeEditor:
         # shortcuts that work everywhere
         if ctrl:
             tb.popup = None
+            box = self.text_box()
+            if box and not shift and key in (K.K_BACKSPACE, K.K_DELETE, K.K_v, K.K_x):
+                holder, name = box           # these edit the box, never the file behind it
+                if key == K.K_BACKSPACE:
+                    holder[name] = re.sub(r"(\w+|[^\w\s]+)?\s*$", "", holder[name], count=1)
+                elif key == K.K_v:
+                    holder[name] += self.clip.split("\n")[0]
+                if self.find:
+                    self.find_update(jump=True)
+                self.plan_pos = min(self.plan_pos, len(self.term_input))
+                return
             if shift:
                 table = {K.K_p: "palette", K.K_f: "v_search", K.K_g: "v_git", K.K_e: "v_explorer",
                          K.K_x: "v_ext", K.K_d: "v_run", K.K_m: "problems", K.K_k: "delline",
@@ -5670,7 +5703,7 @@ class FakeEditor:
 
     def draw(self, screen):
         w, h = screen.get_size()
-        font, ui = self.font, self.ui
+        ui = self.ui
         tb = self.tab
         self._w, self._h = w, h
         lay = self.layout(w, h)
@@ -5954,7 +5987,7 @@ class FakeEditor:
             self.side_hits.append((btn, ("run",)))
             y = btn.bottom + 14
             if self.running:
-                for title_, rows_ in (("VARIABLES", ("Locals", "  self = <Game object>", "  frame = 214", "  score = 1200")),
+                for title_, rows_ in (("VARIABLES", ("Locals", "  self = <Worker object>", "  row = 214", "  total = 1200")),
                                       ("CALL STACK", ("MainThread  RUNNING", "  main  main.py:47", "  <module>  main.py:92"))):
                     screen.blit(self.ui_bold.render("v  " + title_, True, (204, 204, 204)), (sx + 6, y))
                     y += 20
@@ -6316,7 +6349,6 @@ class FakeEditor:
         if not items:
             screen.blit(ui.render("No matching results", True, (150, 150, 150)), (box.x + 12, top + 46))
         idx = min(self.pal["idx"], max(0, len(items) - 1))
-        q = text[1:].strip() if text.startswith(">") else text.strip()
         for k, item in enumerate(items):
             label, detail, _, pos_ = item
             row = pygame.Rect(box.x + 2, top + 40 + k * 24, wd - 4, 24)
@@ -6563,6 +6595,7 @@ class App:
     def __init__(self):
         pygame.init()
         pygame.display.set_caption("Tetris")
+        set_window_icon(hidden=False)
         # The window can be resized (or maximized). The game draws on a fixed-size
         # canvas that is scaled to fit; the decoy editor uses the whole window.
         self.logical = (WIDTH, HEIGHT)
@@ -6689,6 +6722,7 @@ class App:
 
     def leave_page(self, leave):
         """Run leave(), but ask first when there are unsaved changes."""
+        self.capturing = False
         def save():
             self.save_draft()
             leave()
@@ -6786,6 +6820,7 @@ class App:
         self.reset_inputs()
         self.boss = FakeEditor()  # fresh code every time
         pygame.display.set_caption(BOSS_TITLE)
+        set_window_icon(hidden=True)
 
     def boss_key(self):
         """Show the decoy editor, then minimize. The minimize waits a few frames
@@ -6798,6 +6833,7 @@ class App:
         self.minimize_at = None
         self.hidden = False
         pygame.display.set_caption("Tetris")
+        set_window_icon(hidden=False)
         self.grace_until = pygame.time.get_ticks() + 500
 
     def on_key(self, key):

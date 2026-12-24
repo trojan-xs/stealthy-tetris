@@ -449,6 +449,74 @@ app.update(0.01)
 assert app.state == "vs" and not app.question and app.toast.title == "Settings not saved"
 assert app.bindings.map["left"] == T.DEFAULT_BINDINGS["left"]
 
+# a record saved on a trip to the menu is still announced when the game ends
+T.update_history(high_score=50, games=[])
+app = T.App()
+app.begin_game(new=True)
+app.game.score, app.game.pieces = 900, 3
+app.go_menu()
+app.begin_game(new=False)
+app.game.end_game()
+assert app.game.new_record and T.load_high_score() == 900
+app.begin_game(new=True)
+app.game.end_game()
+assert not app.game.new_record
+
+# lots of tiny messages don't freeze the game, and all of them arrive in order
+ours, theirs = socket.socketpair()
+link = T.NetLink(ours)
+link.inbuf = b"".join(b'{"t":"x","n":%d}\n' % n for n in range(40000)) + b'{"t":"x"'
+began = time.time()
+got = link.poll()
+assert [m["n"] for m in got] == list(range(40000)) and time.time() - began < 2      # (was over 3 s)
+theirs.sendall(b',"n":-1}\n')                 # the rest of a message cut in half
+time.sleep(0.05)
+assert [m["n"] for m in link.poll()] == [-1]
+link.close()
+theirs.close()
+
+# "Keep editing" doesn't leave Settings waiting for a key
+app = T.App()
+app.open_settings()
+app.change_history_size(1)
+app.capturing = True
+app.close_window()
+app.on_key(pygame.K_ESCAPE)
+assert app.state == "settings" and not app.question and not app.capturing
+
+# Ctrl shortcuts in the editor's text boxes stay out of the file
+for box in ("find", "search", "terminal"):
+    ed = T.FakeEditor()
+    ed.typing, ed.clip = True, "abc"
+    ed.run_command({"search": "v_search"}.get(box, box))
+    before = [line for line, _ in ed.tab.buf]
+    for ch in "git status":
+        ed.key(ord(ch), ch, 0)
+    ed.key(pygame.K_BACKSPACE, "", pygame.KMOD_CTRL)
+    ed.key(pygame.K_v, "", pygame.KMOD_CTRL)
+    ed.key(pygame.K_x, "", pygame.KMOD_CTRL)
+    ed.key(pygame.K_DELETE, "", pygame.KMOD_CTRL)
+    typed = {"find": ed.find and ed.find["q"], "search": ed.search_q, "terminal": ed.term_input}[box]
+    assert typed == "git abc" and [line for line, _ in ed.tab.buf] == before
+
+# brackets that span lines, and comments, aren't errors; real mistakes still are
+for good in ("LIMITS = {", "}", "})", "x = 1  # don't use (yet", 'y = "a"  # say "hi'):
+    assert T.line_problem(good) is None, good
+for wrong in ("x = (1 + 2", "x = 1)", 'x = "abc', "x = [1, 2  # ]"):
+    assert T.line_problem(wrong)[0] == "error", wrong
+
+# a file whose changes are viewed first keeps its folder
+ed = T.FakeEditor()
+ed.open_diff("utils.py")
+assert ed.file_tab("utils.py", "src").folder == "src"
+
+# the fake editor never mentions the game
+words = repr((ed.MENUS, ed.COMMANDS)).lower()
+ed.term_run("git log")
+ed.term_run("pip list")
+words += repr(ed.term_lines).lower()
+assert not [w for w in ("boss", "tetris", "pygame", "garbage", "lock delay", "pve", "match rules") if w in words]
+
 # Ctrl+Enter in the commit box commits
 editor = T.FakeEditor()
 editor.show_view("git")
