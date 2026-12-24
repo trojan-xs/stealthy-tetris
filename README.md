@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.6.2** (also shown in the corner of every screen)
+**Current version: 1.6.3** (also shown in the corner of every screen)
 
 ## Screenshots
 
@@ -35,7 +35,7 @@ And the command palette (Ctrl+Shift+P):
 
 ## Install and run
 
-1. Install [Python](https://www.python.org/downloads/) 3.9 to 3.13 (on Windows, `pygame` can't be installed the normal way on 3.14 or newer yet). On Windows, tick "Add python.exe to PATH" in the installer.
+1. Install [Python 3.13](https://www.python.org/downloads/latest/python3.13/). Versions 3.9 to 3.13 work, but on Windows `pygame` can't be installed the normal way on 3.14 or newer yet. On Windows, tick "Add python.exe to PATH" in the installer.
 2. Download the source code (zip) of the [latest release](https://github.com/trojan-xs/stealthy-tetris/releases/latest) and unzip it.
 3. Open a terminal in that folder and run:
 

@@ -190,7 +190,9 @@ assert [g["score"] for g in T.load_games()] == [3, 2, 1] and T.load_high_score()
 T.update_history(high_score=0)
 one, two = T.Game(), T.Game()
 one.score, two.score = 9000, 2000
-assert one.record_score() and not two.record_score()
+one.record_score()
+two.record_score()
+assert one.new_record and not two.new_record
 assert T.load_high_score() == two.high_score == 9000
 
 # Reset Keybinds leaves the 2 player keys alone, and the other way round
@@ -485,10 +487,15 @@ app.on_key(pygame.K_ESCAPE)
 assert app.state == "settings" and not app.question and not app.capturing
 
 # Ctrl shortcuts in the editor's text boxes stay out of the file
-for box in ("find", "search", "terminal"):
+C, S, A = pygame.KMOD_CTRL, pygame.KMOD_SHIFT, pygame.KMOD_ALT
+for box in ("find", "search", "commit", "terminal"):
     ed = T.FakeEditor()
     ed.typing, ed.clip = True, "abc"
-    ed.run_command({"search": "v_search"}.get(box, box))
+    ed.tab.caret = (2, 0)
+    ed.tab.insert_text("one", "paste")
+    ed.tab.do_undo()                             # (so undo and redo both have work)
+    ed.tab.insert_text("two", "paste")
+    ed.run_command({"search": "v_search", "commit": "v_git"}.get(box, box))
     before = [line for line, _ in ed.tab.buf]
     for ch in "git status":
         ed.key(ord(ch), ch, 0)
@@ -496,14 +503,40 @@ for box in ("find", "search", "terminal"):
     ed.key(pygame.K_v, "", pygame.KMOD_CTRL)
     ed.key(pygame.K_x, "", pygame.KMOD_CTRL)
     ed.key(pygame.K_DELETE, "", pygame.KMOD_CTRL)
-    typed = {"find": ed.find and ed.find["q"], "search": ed.search_q, "terminal": ed.term_input}[box]
+    typed = {"find": ed.find and ed.find["q"], "search": ed.search_q, "commit": ed.commit_msg,
+             "terminal": ed.term_input}[box]
     assert typed == "git abc" and [line for line, _ in ed.tab.buf] == before
+    for key, mods in ((pygame.K_z, C), (pygame.K_z, C | S), (pygame.K_y, C), (pygame.K_SLASH, C),
+                      (pygame.K_LEFTBRACKET, C), (pygame.K_RIGHTBRACKET, C), (pygame.K_v, C | S),
+                      (pygame.K_BACKSPACE, C | S), (pygame.K_k, C | S), (pygame.K_RETURN, C),
+                      (pygame.K_RETURN, C | S), (pygame.K_DELETE, 0), (pygame.K_UP, A),
+                      (pygame.K_DOWN, A), (pygame.K_DOWN, A | S), (pygame.K_TAB, 0)):
+        ed.key(key, "", mods)
+        assert [line for line, _ in ed.tab.buf] == before, (box, pygame.key.name(key), mods)
+    typed_last = ed.find["q"] if box == "find" else ed.search_q + ed.commit_msg + ed.term_input
+    typed_last += "abc"                          # (the menu's Paste goes into the box)
+    for command in ("undo", "cut", "paste", "comment", "moveup", "dup", "delline"):      # the menus
+        ed.run_command(command)
+        assert [line for line, _ in ed.tab.buf] == before, (box, command)
+    ed.clip = ""
+    ed.key(pygame.K_v, "", C)                    # pasting nothing changes nothing
+    ed.clip = "abc"
+    assert (ed.find["q"] if box == "find" else ed.search_q + ed.commit_msg + ed.term_input) == typed_last
+    ed.ctx_command("paste")                      # a right-click in the file means the file
+    assert [line for line, _ in ed.tab.buf] != before
 
 # brackets that span lines, and comments, aren't errors; real mistakes still are
-for good in ("LIMITS = {", "}", "})", "x = 1  # don't use (yet", 'y = "a"  # say "hi'):
-    assert T.line_problem(good) is None, good
-for wrong in ("x = (1 + 2", "x = 1)", 'x = "abc', "x = [1, 2  # ]"):
-    assert T.line_problem(wrong)[0] == "error", wrong
+def errors(text):
+    tab = T.EditorTab("a.py", prefill=False)
+    tab.insert_text(text + "\n\n")
+    return [(line, col) for line, severity, _, col in tab.problems() if severity == "error"]
+
+for good in ("LIMITS = {\n    1: 2,\n}", "x = 1  # don't use (yet", 'y = "a"  # say "hi',
+             "total = add(first,\n            second)", "x = {'a': [1,\n  2], 'b': 2}", "LIMITS = {"):
+    assert not errors(good), good
+for wrong, where in (("x = (1 + 2", (0, 4)), ("x = 1)", (0, 5)), ('x = "abc', (0, 4)), ("a = 1\n}", (1, 0)),
+                     ("x = [1, 2  # ]", (0, 4)), ("f([1, 2)", (0, 2)), ("x = 1\ny = f(2, [3]", (1, 5))):
+    assert errors(wrong) == [where], (wrong, errors(wrong))
 
 # a file whose changes are viewed first keeps its folder
 ed = T.FakeEditor()
@@ -558,7 +591,7 @@ editor.find_replace(everything=True)
 assert tab.text(2) == "    " and tab.caret == (2, 4) and tab.sel is None
 # complete strings of any length aren't marked as errors, unfinished ones are
 assert not T.line_problem('x = "abc" + "ab"') and not T.line_problem("x = 'abc'")
-assert not T.line_problem('x = "(" + "#["')
+assert not errors('x = "(" + "#["')
 assert "unterminated" in T.line_problem('x = "abc')[1]
 
 # held Backspace deletes in the box I'm typing in, not in the file behind it
