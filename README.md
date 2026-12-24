@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.6.0** (also shown in the corner of every screen)
+**Current version: 1.6.1** (also shown in the corner of every screen)
 
 ## Screenshots
 
@@ -40,11 +40,13 @@ And the command palette (Ctrl+Shift+P):
 3. Open a terminal in that folder and run:
 
 ```
-python -m pip install pygame
+python -m pip install pygame-ce
 python tetrisnew.py
 ```
 
 On macOS and Linux the command may be `python3` instead of `python`.
+
+`pygame-ce` is the maintained version of pygame, and it also works on the newest Python. If you already have the older `pygame`, the game still runs with it. To switch, run `python -m pip uninstall pygame` first, because the two can't be installed together.
 
 To update, replace `tetrisnew.py` with the new one. Your scores and keys are kept in separate files (see [Saved files](#saved-files)).
 
