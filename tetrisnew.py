@@ -1,7 +1,7 @@
 """Tetris in pygame: solo, local 2 player, a computer opponent, LAN play, and a boss
 key that shows a fake VS Code editor. README.md is the manual; run with:
 
-    pip install pygame-ce
+    pip install pygame
     python tetrisnew.py
 
 Mouse extras the README doesn't list:
@@ -206,7 +206,7 @@ for _n in (1, 2):
     for _a, _name in VS_ACTIONS:
         ACTION_NAMES[f"p{_n}_{_a}"] = f"P{_n} {_name}"
 
-VERSION = "1.6.1"        # shown in the corner of every screen
+VERSION = "1.6.2"        # shown in the corner of every screen
 ATTACK = {1: 0, 2: 1, 3: 2, 4: 4}   # garbage rows sent for clearing 1-4 lines
 GARBAGE_CAP = 8          # most garbage rows that land after one piece
 

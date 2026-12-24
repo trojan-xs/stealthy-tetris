@@ -5,7 +5,7 @@ local 2-player, a computer opponent, online LAN play, a post-game stats overview
 charts, a game history, and a boss key that swaps the window for a convincing fake
 VS Code editor.
 
-**Current version: 1.6.1** (also shown in the corner of every screen)
+**Current version: 1.6.2** (also shown in the corner of every screen)
 
 ## Screenshots
 
@@ -35,18 +35,16 @@ And the command palette (Ctrl+Shift+P):
 
 ## Install and run
 
-1. Install [Python](https://www.python.org/downloads/) 3.9 or newer. On Windows, tick "Add python.exe to PATH" in the installer.
+1. Install [Python](https://www.python.org/downloads/) 3.9 to 3.13 (on Windows, `pygame` can't be installed the normal way on 3.14 or newer yet). On Windows, tick "Add python.exe to PATH" in the installer.
 2. Download the source code (zip) of the [latest release](https://github.com/trojan-xs/stealthy-tetris/releases/latest) and unzip it.
 3. Open a terminal in that folder and run:
 
 ```
-python -m pip install pygame-ce
+python -m pip install pygame
 python tetrisnew.py
 ```
 
 On macOS and Linux the command may be `python3` instead of `python`.
-
-`pygame-ce` is the maintained version of pygame, and it also works on the newest Python. If you already have the older `pygame`, the game still runs with it. To switch, run `python -m pip uninstall pygame` first, because the two can't be installed together.
 
 To update, replace `tetrisnew.py` with the new one. Your scores and keys are kept in separate files (see [Saved files](#saved-files)).
 
